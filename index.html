@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JOBORA — Premium Job Recruitment Platform</title>
+  <meta name="description" content="JOBORA connects ambitious talent with leading companies. Discover curated roles, track applications, and manage hiring in a sleek blue and white experience." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%231D4ED8'/%3E%3Cstop offset='100%25' stop-color='%230EA5E9'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='40' height='40' rx='11' fill='url(%23g)'/%3E%3Cpath d='M23.5 11v12.2c0 3.3-2.3 5.8-5.9 5.8-2.2 0-3.9-.8-5.1-2.2l2.3-2.6c.7.9 1.6 1.4 2.7 1.4 1.6 0 2.5-1 2.5-2.7V11h3.5z' fill='white'/%3E%3Ccircle cx='27.5' cy='13' r='2.6' fill='%23BAE6FD'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Navigation -->
+    <header class="topbar" role="banner">
+      <div class="topbar-inner container">
+        <a href="#discover" class="brand" id="brandHome" aria-label="JOBORA Home">
+          <span class="brand-mark" id="brandLogo"></span>
+          <span class="brand-text">
+            <span class="brand-name">JOBORA</span>
+            <span class="brand-tag">Talent Cloud</span>
+          </span>
+        </a>
+
+        <nav class="main-nav" aria-label="Primary navigation" id="desktopNav">
+          <!-- Populated dynamically by role mode -->
+        </nav>
+
+        <div class="topbar-actions">
+          <div class="role-switch" role="group" aria-label="Switch workspace mode">
+            <button type="button" class="role-switch-btn active" data-mode="candidate" id="modeCandidateBtn">Candidate</button>
+            <button type="button" class="role-switch-btn" data-mode="recruiter" id="modeRecruiterBtn">Recruiter</button>
+          </div>
+
+          <button type="button" class="icon-btn notif-btn" id="notifBtn" aria-label="Notifications" title="Notifications">
+            <span id="notifIcon"></span>
+            <span class="notif-dot" id="notifDot" aria-hidden="true"></span>
+          </button>
+
+          <button type="button" class="avatar-btn" id="profileQuickBtn" aria-label="Open profile" title="Your profile">
+            <span class="avatar-circle" id="topbarAvatar">HS</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Dynamic Content -->
+    <main class="main-content" id="mainContent" tabindex="-1">
+      <!-- Views rendered dynamically by app.js -->
+    </main>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <span class="brand-mark small" id="footerLogo"></span>
+          <div>
+            <strong>JOBORA</strong>
+            <p>Connecting top talent with extraordinary teams worldwide.</p>
+          </div>
+        </div>
+        <div class="footer-links">
+          <button type="button" data-nav="discover">Find Jobs</button>
+          <button type="button" data-nav="companies">Companies</button>
+          <button type="button" data-nav="applications">Applications</button>
+          <button type="button" data-switch-mode="recruiter">For Employers</button>
+        </div>
+        <div class="footer-meta">
+          <span>&copy; 2026 JOBORA Inc.</span>
+          <span class="dot-sep">&bull;</span>
+          <span>Privacy &amp; Terms</span>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="mobile-nav" aria-label="Mobile navigation" id="mobileNav">
+      <!-- Populated dynamically -->
+    </nav>
+  </div>
+
+  <!-- Job Detail Slide-Over Drawer -->
+  <div class="overlay hidden" id="drawerOverlay" aria-hidden="true"></div>
+  <aside class="drawer hidden" id="jobDrawer" role="dialog" aria-modal="true" aria-labelledby="drawerJobTitle">
+    <div id="jobDrawerContent" class="drawer-inner"></div>
+  </aside>
+
+  <!-- Generic Modal (Apply Flow / Post Job / Notifications / Reset Confirm) -->
+  <div class="overlay hidden" id="modalOverlay" aria-hidden="true"></div>
+  <div class="modal hidden" id="appModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div id="appModalContent" class="modal-inner"></div>
+  </div>
+
+  <!-- Notifications Popover -->
+  <div class="popover hidden" id="notifPopover" role="region" aria-label="Recent notifications">
+    <div class="popover-header">
+      <h3>Notifications</h3>
+      <button type="button" class="link-btn" id="markAllReadBtn">Mark all read</button>
+    </div>
+    <div class="popover-list" id="notifList"></div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

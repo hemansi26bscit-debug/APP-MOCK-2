@@ -1,0 +1,10 @@
+# Keep nested external repository separate
+greatest/
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+node_modules/

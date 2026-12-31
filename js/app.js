@@ -1,0 +1,1856 @@
+import {
+  INITIAL_COMPANIES,
+  INITIAL_JOBS,
+  INITIAL_APPLICATIONS,
+  INITIAL_RECRUITER_APPLICANTS,
+  INITIAL_NOTIFICATIONS,
+  DEFAULT_PROFILE,
+  CATEGORIES,
+  WORK_MODES,
+  EXPERIENCE_LEVELS,
+  APPLICATION_STAGES,
+  RECRUITER_STAGES,
+} from './data.js';
+import { brandLogoSvg, icon } from './icons.js';
+
+const STORAGE_KEY = 'jobora_state_v1';
+
+// Safe HTML escaping for user-provided strings
+function esc(value = '') {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function getInitials(name = '') {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'JB';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function formatDaysAgo(days) {
+  if (days <= 0) return 'Just now';
+  if (days === 1) return '1d ago';
+  return `${days}d ago`;
+}
+
+function loadState() {
+  const defaults = {
+    mode: 'candidate', // 'candidate' | 'recruiter'
+    view: 'discover', // 'discover' | 'saved' | 'applications' | 'companies' | 'profile' | 'recruiter'
+    jobs: structuredClone(INITIAL_JOBS),
+    companies: structuredClone(INITIAL_COMPANIES),
+    savedIds: ['job-103', 'job-107'],
+    applications: structuredClone(INITIAL_APPLICATIONS),
+    recruiterApplicants: structuredClone(INITIAL_RECRUITER_APPLICANTS),
+    notifications: structuredClone(INITIAL_NOTIFICATIONS),
+    profile: structuredClone(DEFAULT_PROFILE),
+  };
+
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaults;
+    const saved = JSON.parse(raw);
+    return {
+      ...defaults,
+      ...saved,
+      profile: { ...defaults.profile, ...(saved.profile || {}) },
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+let state = loadState();
+
+// Ephemeral UI state
+const ui = {
+  search: '',
+  location: '',
+  category: 'All',
+  workMode: 'All',
+  experience: 'All',
+  minSalary: 0,
+  sort: 'relevant',
+  companyFilter: null,
+  appStageFilter: 'All',
+  recruiterStageFilter: 'All',
+  mobileFiltersOpen: false,
+  drawerJobId: null,
+};
+
+function persist() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      mode: state.mode,
+      view: state.view,
+      jobs: state.jobs,
+      companies: state.companies,
+      savedIds: state.savedIds,
+      applications: state.applications,
+      recruiterApplicants: state.recruiterApplicants,
+      notifications: state.notifications,
+      profile: state.profile,
+    }));
+  } catch {
+    // Storage quota or unavailable; ignore gracefully
+  }
+}
+
+function getCompany(companyId) {
+  return state.companies.find((c) => c.id === companyId) || state.companies[0];
+}
+
+function computeMatch(job) {
+  const userSkills = (state.profile.skills || []).map((s) => s.toLowerCase());
+  const jobSkills = (job.skills || []).map((s) => s.toLowerCase());
+  if (jobSkills.length === 0) return 75;
+  let matched = 0;
+  jobSkills.forEach((skill) => {
+    if (userSkills.some((u) => u === skill || u.includes(skill) || skill.includes(u))) {
+      matched += 1;
+    }
+  });
+  const base = 62 + Math.round((matched / jobSkills.length) * 36);
+  return Math.min(98, base);
+}
+
+function isJobSaved(jobId) {
+  return state.savedIds.includes(jobId);
+}
+
+function getApplication(jobId) {
+  return state.applications.find((a) => a.jobId === jobId);
+}
+
+function getFilteredJobs() {
+  const q = ui.search.trim().toLowerCase();
+  const loc = ui.location.trim().toLowerCase();
+
+  let list = state.jobs.filter((job) => {
+    const company = getCompany(job.companyId);
+    if (ui.companyFilter && job.companyId !== ui.companyFilter) return false;
+    if (ui.category !== 'All' && job.category !== ui.category) return false;
+    if (ui.workMode !== 'All' && job.workMode !== ui.workMode) return false;
+    if (ui.experience !== 'All' && job.experience !== ui.experience) return false;
+    if (ui.minSalary > 0 && job.salaryMax < ui.minSalary) return false;
+
+    if (q) {
+      const hay = [
+        job.title,
+        job.category,
+        company.name,
+        company.industry,
+        job.summary,
+        ...(job.skills || []),
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+
+    if (loc) {
+      const locHay = `${job.location} ${job.workMode}`.toLowerCase();
+      if (!locHay.includes(loc)) return false;
+    }
+
+    return true;
+  });
+
+  if (ui.sort === 'salary') {
+    list = list.sort((a, b) => b.salaryMax - a.salaryMax);
+  } else if (ui.sort === 'newest') {
+    list = list.sort((a, b) => a.postedDaysAgo - b.postedDaysAgo);
+  } else {
+    list = list.sort((a, b) => {
+      const scoreA = computeMatch(a) + (a.featured ? 4 : 0);
+      const scoreB = computeMatch(b) + (b.featured ? 4 : 0);
+      return scoreB - scoreA;
+    });
+  }
+
+  return list;
+}
+
+// ============================================================================
+// Toast Notifications
+// ============================================================================
+
+function showToast(message, type = 'success') {
+  const stack = document.getElementById('toastStack');
+  if (!stack) return;
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.innerHTML = `<span class="toast-icon">${icon(type === 'error' ? 'x' : 'checkCircle', 17)}</span><span>${esc(message)}</span>`;
+  stack.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transform = 'translateY(8px)';
+    el.style.transition = 'all 0.2s ease';
+    setTimeout(() => el.remove(), 220);
+  }, 3000);
+}
+
+function addNotification(title, type = 'info') {
+  state.notifications.unshift({
+    id: `n-${Date.now()}`,
+    title,
+    time: 'Just now',
+    unread: true,
+    type,
+  });
+  state.notifications = state.notifications.slice(0, 12);
+  renderNotifications();
+  persist();
+}
+
+// ============================================================================
+// Shell Rendering (Header, Mobile Nav, Notifications)
+// ============================================================================
+
+function renderShell() {
+  const brandLogo = document.getElementById('brandLogo');
+  const footerLogo = document.getElementById('footerLogo');
+  const notifIcon = document.getElementById('notifIcon');
+  const topbarAvatar = document.getElementById('topbarAvatar');
+
+  if (brandLogo) brandLogo.innerHTML = brandLogoSvg(34);
+  if (footerLogo) footerLogo.innerHTML = brandLogoSvg(28);
+  if (notifIcon) notifIcon.innerHTML = icon('bell', 18);
+  if (topbarAvatar) topbarAvatar.textContent = getInitials(state.profile.name);
+
+  document.getElementById('modeCandidateBtn')?.classList.toggle('active', state.mode === 'candidate');
+  document.getElementById('modeRecruiterBtn')?.classList.toggle('active', state.mode === 'recruiter');
+
+  const candidateNav = [
+    { id: 'discover', label: 'Find Jobs', icon: 'compass' },
+    { id: 'saved', label: 'Saved', icon: 'bookmark', count: state.savedIds.length },
+    { id: 'applications', label: 'Applications', icon: 'briefcase', count: state.applications.length },
+    { id: 'companies', label: 'Companies', icon: 'building' },
+    { id: 'profile', label: 'Profile', icon: 'user' },
+  ];
+
+  const recruiterNav = [
+    { id: 'recruiter', label: 'Recruiter Studio', icon: 'layers', count: state.recruiterApplicants.length },
+    { id: 'discover', label: 'Live Job Board', icon: 'compass' },
+    { id: 'companies', label: 'Companies', icon: 'building' },
+  ];
+
+  const items = state.mode === 'recruiter' ? recruiterNav : candidateNav;
+
+  const desktopNav = document.getElementById('desktopNav');
+  if (desktopNav) {
+    desktopNav.innerHTML = items
+      .map(
+        (item) => `
+          <button type="button" class="nav-item ${state.view === item.id ? 'active' : ''}" data-nav="${item.id}">
+            ${icon(item.icon, 16)}
+            <span>${esc(item.label)}</span>
+            ${item.count ? `<span class="nav-badge">${item.count}</span>` : ''}
+          </button>
+        `
+      )
+      .join('');
+  }
+
+  const mobileNav = document.getElementById('mobileNav');
+  if (mobileNav) {
+    const mItems = state.mode === 'recruiter' ? recruiterNav : candidateNav.slice(0, 5);
+    mobileNav.innerHTML = mItems
+      .map(
+        (item) => `
+          <button type="button" class="mobile-nav-btn ${state.view === item.id ? 'active' : ''}" data-nav="${item.id}">
+            ${icon(item.icon, 19)}
+            <span>${esc(item.id === 'discover' ? 'Jobs' : item.id === 'recruiter' ? 'Studio' : item.label)}</span>
+          </button>
+        `
+      )
+      .join('');
+  }
+
+  renderNotifications();
+}
+
+function renderNotifications() {
+  const unreadCount = state.notifications.filter((n) => n.unread).length;
+  const dot = document.getElementById('notifDot');
+  if (dot) dot.classList.toggle('hidden', unreadCount === 0);
+
+  const list = document.getElementById('notifList');
+  if (!list) return;
+  if (state.notifications.length === 0) {
+    list.innerHTML = '<div style="padding:20px;text-align:center;color:#64748B;font-size:13.5px;">You’re all caught up!</div>';
+    return;
+  }
+  list.innerHTML = state.notifications
+    .map(
+      (n) => `
+        <div class="notif-item ${n.unread ? 'unread' : ''}">
+          <span class="notif-bullet"></span>
+          <div>
+            <div>${esc(n.title)}</div>
+            <span class="notif-time">${esc(n.time)}</span>
+          </div>
+        </div>
+      `
+    )
+    .join('');
+}
+
+// ============================================================================
+// Job Card Template
+// ============================================================================
+
+function renderJobCard(job) {
+  const company = getCompany(job.companyId);
+  const saved = isJobSaved(job.id);
+  const application = getApplication(job.id);
+  const match = computeMatch(job);
+  const userSkills = (state.profile.skills || []).map((s) => s.toLowerCase());
+
+  return `
+    <article class="job-card ${job.featured ? 'featured' : ''}" data-open-job="${esc(job.id)}" role="button" tabindex="0" aria-label="View ${esc(job.title)} at ${esc(company.name)}">
+      <div class="job-card-top">
+        <div class="job-identity">
+          <div class="company-logo" style="background:${company.gradient}">${esc(company.initials)}</div>
+          <div class="job-heading">
+            <div class="job-title-row">
+              <h3 class="job-title">${esc(job.title)}</h3>
+              ${job.featured ? `<span class="pill blue">${icon('sparkles', 12)} Featured</span>` : ''}
+              ${job.urgent ? `<span class="pill rose">Urgent</span>` : ''}
+            </div>
+            <div class="job-company-line">
+              <span>${esc(company.name)}</span>
+              ${company.verified ? `<span class="verified-dot" title="Verified Employer">${icon('shield', 14)}</span>` : ''}
+              <span>&bull;</span>
+              <span>${esc(job.location)}</span>
+            </div>
+          </div>
+        </div>
+        <div class="job-top-actions">
+          <span class="match-badge ${match >= 85 ? 'high' : ''}" title="Match based on your profile skills">
+            ${icon('sparkles', 12)} ${match}% match
+          </span>
+          <button type="button" class="save-btn ${saved ? 'saved' : ''}" data-toggle-save="${esc(job.id)}" aria-label="${saved ? 'Remove from saved' : 'Save job'}" title="${saved ? 'Saved' : 'Save job'}">
+            ${icon(saved ? 'bookmarkFilled' : 'bookmark', 17)}
+          </button>
+        </div>
+      </div>
+
+      <p class="job-summary">${esc(job.summary)}</p>
+
+      <div class="job-meta-tags">
+        <span class="pill salary">${icon('dollar', 12)} ${esc(job.salaryLabel)}</span>
+        <span class="pill">${icon('globe', 12)} ${esc(job.workMode)}</span>
+        <span class="pill">${icon('briefcase', 12)} ${esc(job.type)}</span>
+        <span class="pill">${icon('award', 12)} ${esc(job.experience)}</span>
+      </div>
+
+      <div class="job-card-footer">
+        <div class="job-skills">
+          ${(job.skills || [])
+            .slice(0, 4)
+            .map((s) => {
+              const isMatched = userSkills.some((u) => u === s.toLowerCase() || s.toLowerCase().includes(u) || u.includes(s.toLowerCase()));
+              return `<span class="skill-chip ${isMatched ? 'matched' : ''}">${esc(s)}</span>`;
+            })
+            .join('')}
+        </div>
+        <div class="job-card-cta">
+          <span class="posted-time">${esc(formatDaysAgo(job.postedDaysAgo))}</span>
+          ${
+            application
+              ? `<span class="btn btn-sm btn-applied">${icon('check', 14)} ${esc(application.status)}</span>`
+              : `<button type="button" class="btn btn-sm btn-primary" data-quick-apply="${esc(job.id)}">Apply Now</button>`
+          }
+        </div>
+      </div>
+    </article>
+  `;
+}
+
+// ============================================================================
+// Views
+// ============================================================================
+
+function renderDiscoverView() {
+  const jobs = getFilteredJobs();
+  const activeCompany = ui.companyFilter ? getCompany(ui.companyFilter) : null;
+
+  const countByWorkMode = (mode) =>
+    state.jobs.filter((j) => mode === 'All' || j.workMode === mode).length;
+  const countByExp = (exp) =>
+    state.jobs.filter((j) => exp === 'All' || j.experience === exp).length;
+
+  return `
+    <section class="hero">
+      <div class="hero-bg-grid" aria-hidden="true"></div>
+      <div class="container hero-inner">
+        <div class="hero-pill">
+          <span class="hero-pill-dot"></span>
+          <span>Trusted by ${state.companies.length * 150}+ hiring teams &amp; fast-growing startups</span>
+        </div>
+        <h1 class="hero-title">Find a role built for your <span class="accent">next big chapter</span></h1>
+        <p class="hero-subtitle">Curated opportunities from verified companies, smart skill matching, and effortless application tracking — all in one sleek workspace.</p>
+
+        <form class="search-shell" id="heroSearchForm" role="search">
+          <div class="search-field">
+            ${icon('search', 19)}
+            <input type="text" id="searchInput" placeholder="Job title, skill, or company (press /)" value="${esc(ui.search)}" autocomplete="off" />
+          </div>
+          <div class="search-field location">
+            ${icon('mapPin', 18)}
+            <input type="text" id="locationInput" placeholder="City or Remote" value="${esc(ui.location)}" autocomplete="off" />
+          </div>
+          <button type="submit" class="btn btn-primary search-submit">Search Jobs</button>
+        </form>
+
+        <div class="hero-chips">
+          <span class="hero-chips-label">Popular:</span>
+          ${['React', 'Remote', 'Product Designer', 'AI', 'Internship']
+            .map((term) => `<button type="button" class="quick-chip" data-quick-term="${esc(term)}">${esc(term)}</button>`)
+            .join('')}
+        </div>
+
+        <div class="hero-stats">
+          <div class="hero-stat">
+            <strong>${state.jobs.length}</strong>
+            <span>Open curated roles</span>
+          </div>
+          <div class="hero-stat">
+            <strong>${state.companies.length}</strong>
+            <span>Verified employers</span>
+          </div>
+          <div class="hero-stat">
+            <strong>94%</strong>
+            <span>Avg. response rate</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="container workspace">
+      <div class="category-strip" role="tablist" aria-label="Job categories">
+        ${CATEGORIES.map(
+          (cat) => `
+            <button type="button" class="cat-pill ${ui.category === cat ? 'active' : ''}" data-category="${esc(cat)}">
+              ${esc(cat === 'All' ? 'All Roles' : cat)}
+            </button>
+          `
+        ).join('')}
+      </div>
+
+      <div class="discover-grid">
+        <aside class="filters-card ${ui.mobileFiltersOpen ? 'open' : ''}" id="filtersSidebar" aria-label="Filter jobs">
+          <div class="filters-header">
+            <h2>${icon('sliders', 16)} Filters</h2>
+            <button type="button" class="link-btn" id="resetFiltersBtn">Reset all</button>
+          </div>
+
+          <div class="filter-group">
+            <div class="filter-label">Work Mode</div>
+            <div class="filter-options">
+              ${WORK_MODES.map(
+                (m) => `
+                  <button type="button" class="filter-option-btn ${ui.workMode === m ? 'active' : ''}" data-work-mode="${esc(m)}">
+                    <span>${esc(m === 'All' ? 'Any mode' : m)}</span>
+                    <span class="filter-count">${countByWorkMode(m)}</span>
+                  </button>
+                `
+              ).join('')}
+            </div>
+          </div>
+
+          <div class="filter-group">
+            <div class="filter-label">Experience Level</div>
+            <div class="filter-options">
+              ${EXPERIENCE_LEVELS.map(
+                (e) => `
+                  <button type="button" class="filter-option-btn ${ui.experience === e ? 'active' : ''}" data-experience="${esc(e)}">
+                    <span>${esc(e === 'All' ? 'All levels' : e)}</span>
+                    <span class="filter-count">${countByExp(e)}</span>
+                  </button>
+                `
+              ).join('')}
+            </div>
+          </div>
+
+          <div class="filter-group">
+            <div class="filter-label">
+              <span>Min. Max Salary</span>
+              <span class="filter-value-pill" id="salaryValueLabel">${ui.minSalary > 0 ? `$${ui.minSalary}k+` : 'Any'}</span>
+            </div>
+            <input type="range" class="range-input" id="salaryRange" min="0" max="180" step="10" value="${ui.minSalary}" aria-label="Minimum salary range" />
+            <div class="range-scale"><span>Any</span><span>$90k</span><span>$180k</span></div>
+          </div>
+        </aside>
+
+        <div>
+          ${
+            activeCompany
+              ? `
+                <div class="active-filter-banner">
+                  <span>Showing open roles at <strong>${esc(activeCompany.name)}</strong></span>
+                  <button type="button" class="link-btn" id="clearCompanyFilterBtn">Show all companies</button>
+                </div>
+              `
+              : ''
+          }
+
+          <div class="results-toolbar">
+            <div class="results-meta">
+              <h2>${jobs.length} ${jobs.length === 1 ? 'opportunity' : 'opportunities'} found</h2>
+              <p>Ranked by ${ui.sort === 'salary' ? 'highest compensation' : ui.sort === 'newest' ? 'most recently posted' : 'relevance & profile skill match'}</p>
+            </div>
+
+            <div class="sort-control">
+              <button type="button" class="btn btn-outline btn-sm mobile-filter-toggle" id="mobileFilterToggle">
+                ${icon('sliders', 15)} Filters
+              </button>
+              <label for="sortSelect">Sort:</label>
+              <select id="sortSelect" class="select-input">
+                <option value="relevant" ${ui.sort === 'relevant' ? 'selected' : ''}>Most Relevant</option>
+                <option value="salary" ${ui.sort === 'salary' ? 'selected' : ''}>Highest Salary</option>
+                <option value="newest" ${ui.sort === 'newest' ? 'selected' : ''}>Newest First</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="jobs-list">
+            ${
+              jobs.length > 0
+                ? jobs.map(renderJobCard).join('')
+                : `
+                  <div class="empty-state">
+                    <div class="empty-icon">${icon('search', 26)}</div>
+                    <h3>No matching roles yet</h3>
+                    <p>Try broadening your keyword search, switching work mode, or clearing your active filters.</p>
+                    <button type="button" class="btn btn-primary" id="emptyResetBtn">Reset All Filters</button>
+                  </div>
+                `
+            }
+          </div>
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+function renderSavedView() {
+  const savedJobs = state.jobs.filter((j) => state.savedIds.includes(j.id));
+
+  return `
+    <div class="page-header">
+      <div class="container page-header-inner">
+        <div>
+          <div class="page-eyebrow">Your Shortlist</div>
+          <h1>Saved Jobs</h1>
+          <p>Keep track of roles you’re excited about and apply when you’re ready.</p>
+        </div>
+        <button type="button" class="btn btn-secondary" data-nav="discover">
+          ${icon('compass', 16)} Explore More Roles
+        </button>
+      </div>
+    </div>
+    <section class="container">
+      <div class="jobs-list">
+        ${
+          savedJobs.length > 0
+            ? savedJobs.map(renderJobCard).join('')
+            : `
+              <div class="empty-state">
+                <div class="empty-icon">${icon('bookmark', 26)}</div>
+                <h3>No saved jobs yet</h3>
+                <p>Tap the bookmark icon on any role to save it here for quick comparison later.</p>
+                <button type="button" class="btn btn-primary" data-nav="discover">Browse Jobs</button>
+              </div>
+            `
+        }
+      </div>
+    </section>
+  `;
+}
+
+function getStageBadgeClass(status) {
+  switch (status) {
+    case 'Offer': return 'emerald';
+    case 'Interview': return 'indigo';
+    case 'In Review': return 'amber';
+    case 'Declined': return 'rose';
+    default: return 'blue';
+  }
+}
+
+function renderApplicationsView() {
+  const stageTabs = ['All', ...APPLICATION_STAGES];
+  const filtered = state.applications.filter(
+    (app) => ui.appStageFilter === 'All' || app.status === ui.appStageFilter
+  );
+
+  return `
+    <div class="page-header">
+      <div class="container page-header-inner">
+        <div>
+          <div class="page-eyebrow">Career Pipeline</div>
+          <h1>My Applications</h1>
+          <p>Track every step from application submission to interview and final offer.</p>
+        </div>
+        <button type="button" class="btn btn-primary" data-nav="discover">
+          ${icon('plus', 16)} Apply to New Role
+        </button>
+      </div>
+    </div>
+
+    <section class="container">
+      <div class="tabs-bar">
+        ${stageTabs
+          .map((stage) => {
+            const count = stage === 'All'
+              ? state.applications.length
+              : state.applications.filter((a) => a.status === stage).length;
+            return `
+              <button type="button" class="tab-btn ${ui.appStageFilter === stage ? 'active' : ''}" data-app-stage="${esc(stage)}">
+                <span>${esc(stage)}</span>
+                <span class="tab-count">${count}</span>
+              </button>
+            `;
+          })
+          .join('')}
+      </div>
+
+      <div class="apps-grid">
+        ${
+          filtered.length > 0
+            ? filtered
+                .map((app) => {
+                  const job = state.jobs.find((j) => j.id === app.jobId);
+                  if (!job) return '';
+                  const company = getCompany(job.companyId);
+                  const currentIdx = APPLICATION_STAGES.indexOf(app.status);
+
+                  return `
+                    <article class="app-card">
+                      <div class="app-card-top">
+                        <div class="job-identity" style="cursor:pointer" data-open-job="${esc(job.id)}">
+                          <div class="company-logo" style="background:${company.gradient}">${esc(company.initials)}</div>
+                          <div>
+                            <h3 class="job-title">${esc(job.title)}</h3>
+                            <div class="job-company-line">
+                              <span>${esc(company.name)}</span>
+                              <span>&bull;</span>
+                              <span>${esc(job.location)}</span>
+                              <span>&bull;</span>
+                              <span>${esc(job.salaryLabel)}</span>
+                            </div>
+                          </div>
+                        </div>
+                        <span class="pill ${getStageBadgeClass(app.status)}">${esc(app.status)}</span>
+                      </div>
+
+                      <div class="stepper" aria-label="Application progress">
+                        ${APPLICATION_STAGES.map((stage, idx) => {
+                          const cls = idx < currentIdx ? 'done' : idx === currentIdx ? 'current' : '';
+                          return `
+                            <div class="step ${cls}">
+                              <div class="step-circle">${idx < currentIdx ? icon('check', 13) : idx + 1}</div>
+                              <span class="step-label">${esc(stage)}</span>
+                            </div>
+                          `;
+                        }).join('')}
+                      </div>
+
+                      ${
+                        app.interviewSlot
+                          ? `
+                            <div class="interview-banner">
+                              <strong>${icon('calendar', 15)} Upcoming Interview</strong>
+                              <span>${esc(app.interviewSlot)}</span>
+                            </div>
+                          `
+                          : ''
+                      }
+
+                      <div class="app-card-actions">
+                        <div>
+                          <span>Applied ${esc(app.appliedDate)}</span>
+                          <span class="dot-sep"> &bull; </span>
+                          <span>Resume: <strong>${esc(app.resumeName || state.profile.resumeName)}</strong></span>
+                        </div>
+                        <div style="display:flex;gap:8px;">
+                          <button type="button" class="btn btn-sm btn-outline" data-open-job="${esc(job.id)}">View Role</button>
+                          <button type="button" class="btn btn-sm btn-danger-ghost" data-withdraw-app="${esc(app.id)}">Withdraw</button>
+                        </div>
+                      </div>
+                    </article>
+                  `;
+                })
+                .join('')
+            : `
+              <div class="empty-state">
+                <div class="empty-icon">${icon('briefcase', 26)}</div>
+                <h3>No applications in this stage</h3>
+                <p>Explore curated opportunities and apply in seconds with your JOBORA profile.</p>
+                <button type="button" class="btn btn-primary" data-nav="discover">Find Jobs</button>
+              </div>
+            `
+        }
+      </div>
+    </section>
+  `;
+}
+
+function renderCompaniesView() {
+  return `
+    <div class="page-header">
+      <div class="container page-header-inner">
+        <div>
+          <div class="page-eyebrow">Verified Employers</div>
+          <h1>Featured Companies</h1>
+          <p>Discover engineering-led and design-first organizations actively hiring on JOBORA.</p>
+        </div>
+      </div>
+    </div>
+
+    <section class="container">
+      <div class="companies-grid">
+        ${state.companies
+          .map((c) => {
+            const openCount = state.jobs.filter((j) => j.companyId === c.id).length;
+            return `
+              <article class="company-card">
+                <div class="company-card-top">
+                  <div class="company-logo lg" style="background:${c.gradient}">${esc(c.initials)}</div>
+                  <span class="rating-pill">${icon('starFilled', 13)} ${c.rating}</span>
+                </div>
+                <h3>${esc(c.name)} ${c.verified ? `<span class="verified-dot">${icon('shield', 15)}</span>` : ''}</h3>
+                <div class="company-meta">${esc(c.industry)} &bull; ${esc(c.location)}</div>
+                <p class="company-about">${esc(c.about)}</p>
+                <div class="company-card-footer">
+                  <span class="pill blue">${openCount} open ${openCount === 1 ? 'role' : 'roles'}</span>
+                  <button type="button" class="btn btn-sm btn-secondary" data-view-company-jobs="${esc(c.id)}">
+                    View Roles ${icon('chevronRight', 14)}
+                  </button>
+                </div>
+              </article>
+            `;
+          })
+          .join('')}
+      </div>
+    </section>
+  `;
+}
+
+function renderRecruiterView() {
+  const activeJobs = state.jobs.length;
+  const totalApplicants = state.recruiterApplicants.length;
+  const interviews = state.recruiterApplicants.filter((a) => a.status === 'Interview').length;
+  const offers = state.recruiterApplicants.filter((a) => a.status === 'Offer').length;
+
+  const filteredApplicants = state.recruiterApplicants.filter(
+    (a) => ui.recruiterStageFilter === 'All' || a.status === ui.recruiterStageFilter
+  );
+
+  return `
+    <div class="page-header">
+      <div class="container page-header-inner">
+        <div>
+          <div class="page-eyebrow">Employer Workspace</div>
+          <h1>Recruiter Studio</h1>
+          <p>Publish new roles, track hiring velocity, and move top candidates through your pipeline.</p>
+        </div>
+        <button type="button" class="btn btn-primary" id="openPostJobBtn">
+          ${icon('plus', 17)} Post a New Job
+        </button>
+      </div>
+    </div>
+
+    <section class="container">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-icon">${icon('briefcase', 19)}</span>
+            <span class="kpi-trend">Live</span>
+          </div>
+          <div class="kpi-value">${activeJobs}</div>
+          <div class="kpi-label">Active Job Postings</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-icon">${icon('users', 19)}</span>
+            <span class="kpi-trend">+18%</span>
+          </div>
+          <div class="kpi-value">${totalApplicants}</div>
+          <div class="kpi-label">Applicants in Pipeline</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-icon">${icon('calendar', 19)}</span>
+            <span class="kpi-trend">This week</span>
+          </div>
+          <div class="kpi-value">${interviews}</div>
+          <div class="kpi-label">Interviews Scheduled</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-icon">${icon('award', 19)}</span>
+            <span class="kpi-trend">Active</span>
+          </div>
+          <div class="kpi-value">${offers}</div>
+          <div class="kpi-label">Offers Extended</div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-header">
+          <h2>Candidate Pipeline</h2>
+          <div class="tabs-bar" style="margin-bottom:0;">
+            ${['All', ...RECRUITER_STAGES]
+              .map(
+                (stage) => `
+                  <button type="button" class="tab-btn ${ui.recruiterStageFilter === stage ? 'active' : ''}" style="padding:6px 12px;font-size:12.5px;" data-recruiter-stage="${esc(stage)}">
+                    ${esc(stage)}
+                  </button>
+                `
+              )
+              .join('')}
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Candidate</th>
+                <th>Role</th>
+                <th>Match</th>
+                <th>Experience</th>
+                <th>Stage</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                filteredApplicants.length > 0
+                  ? filteredApplicants
+                      .map(
+                        (cand) => `
+                          <tr>
+                            <td>
+                              <div class="cand-cell">
+                                <span class="avatar-circle soft">${esc(cand.initials)}</span>
+                                <div>
+                                  <strong>${esc(cand.name)}</strong>
+                                  <div class="cand-sub">${esc(cand.location)} &bull; ${esc(cand.appliedAgo)}</div>
+                                </div>
+                              </div>
+                            </td>
+                            <td>
+                              <strong>${esc(cand.role)}</strong>
+                              <div class="cand-sub">${esc((cand.skills || []).slice(0, 2).join(', '))}</div>
+                            </td>
+                            <td><span class="match-badge ${cand.match >= 88 ? 'high' : ''}">${cand.match}%</span></td>
+                            <td>${esc(cand.experience)}</td>
+                            <td>
+                              <select class="status-select" data-cand-status="${esc(cand.id)}" aria-label="Update status for ${esc(cand.name)}">
+                                ${RECRUITER_STAGES.map((st) => `<option value="${esc(st)}" ${cand.status === st ? 'selected' : ''}>${esc(st)}</option>`).join('')}
+                              </select>
+                            </td>
+                          </tr>
+                        `
+                      )
+                      .join('')
+                  : `<tr><td colspan="5" style="text-align:center;color:#64748B;padding:30px;">No candidates in the "${esc(ui.recruiterStageFilter)}" stage.</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-header">
+          <h2>Manage Active Postings (${state.jobs.length})</h2>
+          <button type="button" class="btn btn-sm btn-secondary" id="openPostJobBtnSecondary">${icon('plus', 14)} Add Role</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Role Title</th>
+                <th>Company</th>
+                <th>Compensation</th>
+                <th>Mode</th>
+                <th>Applicants</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${state.jobs
+                .slice(0, 10)
+                .map((job) => {
+                  const company = getCompany(job.companyId);
+                  return `
+                    <tr>
+                      <td><strong>${esc(job.title)}</strong><div class="cand-sub">${esc(job.category)} &bull; ${esc(job.experience)}</div></td>
+                      <td>${esc(company.name)}</td>
+                      <td>${esc(job.salaryLabel)}</td>
+                      <td><span class="pill blue">${esc(job.workMode)}</span></td>
+                      <td>${job.applicantsCount}</td>
+                      <td>
+                        <div style="display:flex;gap:6px;">
+                          <button type="button" class="btn btn-sm btn-outline" data-open-job="${esc(job.id)}">Preview</button>
+                          <button type="button" class="btn btn-sm btn-danger-ghost" data-delete-job="${esc(job.id)}" aria-label="Remove ${esc(job.title)}">${icon('trash', 15)}</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                })
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+function renderProfileView() {
+  const p = state.profile;
+
+  return `
+    <div class="page-header">
+      <div class="container page-header-inner">
+        <div>
+          <div class="page-eyebrow">Your Talent Identity</div>
+          <h1>Candidate Profile</h1>
+          <p>Skills you add here power JOBORA’s personalized job match scores in real time.</p>
+        </div>
+        ${p.openToWork ? `<span class="pill emerald">${icon('checkCircle', 14)} Open to Work</span>` : `<span class="pill">Not actively looking</span>`}
+      </div>
+    </div>
+
+    <section class="container">
+      <div class="profile-layout">
+        <aside class="profile-summary-card">
+          <div class="profile-cover"></div>
+          <div class="profile-summary-body">
+            <div class="avatar-circle lg">${esc(getInitials(p.name))}</div>
+            <h2>${esc(p.name)}</h2>
+            <p class="profile-headline">${esc(p.headline)}</p>
+
+            <div class="profile-info-list">
+              <div>${icon('mapPin', 15)} <span>${esc(p.location)}</span></div>
+              <div>${icon('mail', 15)} <span>${esc(p.email)}</span></div>
+              <div>${icon('briefcase', 15)} <span>${esc(p.experience)} experience</span></div>
+              <div>${icon('dollar', 15)} <span>Target: ${esc(p.expectedSalary)}</span></div>
+              <div>${icon('fileText', 15)} <span>${esc(p.resumeName)}</span></div>
+            </div>
+          </div>
+        </aside>
+
+        <form class="profile-form-card" id="profileForm">
+          <div class="toggle-row">
+            <div>
+              <strong>Open to new opportunities</strong>
+              <span>Let verified recruiters know you’re open to interviews.</span>
+            </div>
+            <label class="switch" aria-label="Toggle open to work">
+              <input type="checkbox" id="profOpenToWork" ${p.openToWork ? 'checked' : ''} />
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-field">
+              <label for="profName">Full Name</label>
+              <input type="text" id="profName" class="text-input" value="${esc(p.name)}" required />
+            </div>
+            <div class="form-field">
+              <label for="profEmail">Email Address</label>
+              <input type="email" id="profEmail" class="text-input" value="${esc(p.email)}" required />
+            </div>
+            <div class="form-field full">
+              <label for="profHeadline">Professional Headline</label>
+              <input type="text" id="profHeadline" class="text-input" value="${esc(p.headline)}" />
+            </div>
+            <div class="form-field">
+              <label for="profLocation">Preferred Location</label>
+              <input type="text" id="profLocation" class="text-input" value="${esc(p.location)}" />
+            </div>
+            <div class="form-field">
+              <label for="profExperience">Experience</label>
+              <input type="text" id="profExperience" class="text-input" value="${esc(p.experience)}" />
+            </div>
+            <div class="form-field full">
+              <label for="profSalary">Expected Salary Range</label>
+              <input type="text" id="profSalary" class="text-input" value="${esc(p.expectedSalary)}" />
+            </div>
+            <div class="form-field full">
+              <label for="profBio">About / Summary</label>
+              <textarea id="profBio" class="textarea-input">${esc(p.bio)}</textarea>
+            </div>
+
+            <div class="form-field full">
+              <label>Skills (used to calculate match score)</label>
+              <div class="skills-editor" id="skillsEditor">
+                ${(p.skills || [])
+                  .map(
+                    (s) => `
+                      <span class="skill-removable">
+                        ${esc(s)}
+                        <button type="button" data-remove-skill="${esc(s)}" aria-label="Remove ${esc(s)}">${icon('x', 13)}</button>
+                      </span>
+                    `
+                  )
+                  .join('')}
+              </div>
+              <div class="inline-add">
+                <input type="text" id="newSkillInput" class="text-input" placeholder="Add a skill (e.g. Python, Next.js, AWS)" />
+                <button type="button" class="btn btn-secondary" id="addSkillBtn">Add</button>
+              </div>
+            </div>
+
+            <div class="form-field full">
+              <label>Resume / CV</label>
+              <div class="resume-box">
+                <div class="resume-box-info">
+                  <span class="resume-icon">${icon('fileText', 20)}</span>
+                  <div>
+                    <strong id="profileResumeLabel" style="font-size:14px;">${esc(p.resumeName)}</strong>
+                    <div style="font-size:12px;color:#64748B;">PDF or DOCX • Ready for One-Click Apply</div>
+                  </div>
+                </div>
+                <label class="btn btn-sm btn-outline" style="cursor:pointer;">
+                  ${icon('upload', 14)} Replace
+                  <input type="file" id="profileResumeInput" accept=".pdf,.doc,.docx" class="hidden" />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:24px;">
+            <button type="submit" class="btn btn-primary btn-lg">Save Profile Changes</button>
+          </div>
+        </form>
+      </div>
+    </section>
+  `;
+}
+
+// ============================================================================
+// Main View Router
+// ============================================================================
+
+function renderMain() {
+  renderShell();
+  const main = document.getElementById('mainContent');
+  if (!main) return;
+
+  switch (state.view) {
+    case 'saved':
+      main.innerHTML = renderSavedView();
+      break;
+    case 'applications':
+      main.innerHTML = renderApplicationsView();
+      break;
+    case 'companies':
+      main.innerHTML = renderCompaniesView();
+      break;
+    case 'recruiter':
+      main.innerHTML = renderRecruiterView();
+      break;
+    case 'profile':
+      main.innerHTML = renderProfileView();
+      break;
+    case 'discover':
+    default:
+      main.innerHTML = renderDiscoverView();
+      break;
+  }
+
+  attachViewListeners();
+}
+
+// ============================================================================
+// Job Detail Drawer
+// ============================================================================
+
+function openJobDrawer(jobId) {
+  const job = state.jobs.find((j) => j.id === jobId);
+  if (!job) return;
+  ui.drawerJobId = jobId;
+
+  const company = getCompany(job.companyId);
+  const saved = isJobSaved(job.id);
+  const application = getApplication(job.id);
+  const match = computeMatch(job);
+  const userSkills = (state.profile.skills || []).map((s) => s.toLowerCase());
+
+  const drawerContent = document.getElementById('jobDrawerContent');
+  drawerContent.innerHTML = `
+    <div class="drawer-header">
+      <div class="job-identity">
+        <div class="company-logo lg" style="background:${company.gradient}">${esc(company.initials)}</div>
+        <div>
+          <h2 id="drawerJobTitle" style="font-size:21px;font-weight:800;">${esc(job.title)}</h2>
+          <div class="job-company-line" style="margin-top:5px;">
+            <strong>${esc(company.name)}</strong>
+            ${company.verified ? `<span class="verified-dot">${icon('shield', 14)}</span>` : ''}
+            <span>&bull;</span>
+            <span>${esc(job.location)}</span>
+          </div>
+          <div class="job-meta-tags" style="margin-top:10px;">
+            <span class="pill salary">${esc(job.salaryLabel)}</span>
+            <span class="pill blue">${esc(job.workMode)}</span>
+            <span class="pill">${esc(job.type)}</span>
+          </div>
+        </div>
+      </div>
+      <button type="button" class="icon-btn" id="closeDrawerBtn" aria-label="Close job details">${icon('x', 18)}</button>
+    </div>
+
+    <div class="drawer-body">
+      <div class="match-card">
+        <div class="match-card-top">
+          <strong>${icon('sparkles', 14)} Your Profile Match</strong>
+          <span class="match-badge ${match >= 85 ? 'high' : ''}">${match}% fit</span>
+        </div>
+        <div class="match-bar"><div class="match-bar-fill" style="width:${match}%"></div></div>
+        <div class="job-skills">
+          ${(job.skills || [])
+            .map((s) => {
+              const matched = userSkills.some((u) => u === s.toLowerCase() || s.toLowerCase().includes(u) || u.includes(s.toLowerCase()));
+              return `<span class="skill-chip ${matched ? 'matched' : ''}">${matched ? '✓ ' : ''}${esc(s)}</span>`;
+            })
+            .join('')}
+        </div>
+      </div>
+
+      <div class="drawer-facts">
+        <div class="fact-box"><span>Experience</span><strong>${esc(job.experience)}</strong></div>
+        <div class="fact-box"><span>Category</span><strong>${esc(job.category)}</strong></div>
+        <div class="fact-box"><span>Applicants</span><strong>${job.applicantsCount} applied</strong></div>
+        <div class="fact-box"><span>Posted</span><strong>${esc(formatDaysAgo(job.postedDaysAgo))}</strong></div>
+      </div>
+
+      <div class="drawer-section">
+        <h3>About the Role</h3>
+        <p>${esc(job.summary)}</p>
+      </div>
+
+      <div class="drawer-section">
+        <h3>What You’ll Do</h3>
+        <ul class="drawer-bullets">
+          ${(job.responsibilities || []).map((r) => `<li><span class="bullet-icon">${icon('checkCircle', 16)}</span><span>${esc(r)}</span></li>`).join('')}
+        </ul>
+      </div>
+
+      <div class="drawer-section">
+        <h3>What We’re Looking For</h3>
+        <ul class="drawer-bullets">
+          ${(job.requirements || []).map((r) => `<li><span class="bullet-icon">${icon('chevronRight', 16)}</span><span>${esc(r)}</span></li>`).join('')}
+        </ul>
+      </div>
+
+      <div class="drawer-section">
+        <h3>Benefits &amp; Perks</h3>
+        <div class="job-skills">
+          ${(job.benefits || []).map((b) => `<span class="pill blue">${esc(b)}</span>`).join('')}
+        </div>
+      </div>
+
+      <div class="drawer-section" style="padding:16px;border-radius:14px;background:#F8FAFC;border:1px solid #E2E8F0;">
+        <h3>About ${esc(company.name)}</h3>
+        <p style="font-size:13.5px;">${esc(company.about)}</p>
+        <div style="margin-top:10px;display:flex;gap:12px;font-size:12.5px;color:#64748B;">
+          <span>${esc(company.size)}</span>
+          <span>&bull;</span>
+          <span>Founded ${esc(company.founded)}</span>
+          <span>&bull;</span>
+          <span>${company.rating} ★ rating</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="drawer-footer">
+      <button type="button" class="btn btn-outline" id="drawerSaveBtn" data-toggle-save="${esc(job.id)}">
+        ${icon(saved ? 'bookmarkFilled' : 'bookmark', 17)} ${saved ? 'Saved' : 'Save'}
+      </button>
+      ${
+        application
+          ? `<button type="button" class="btn btn-applied" id="drawerAppliedBtn">${icon('checkCircle', 17)} Applied (${esc(application.status)})</button>`
+          : `<button type="button" class="btn btn-primary" data-quick-apply="${esc(job.id)}">${icon('send', 16)} Apply Now</button>`
+      }
+    </div>
+  `;
+
+  document.getElementById('drawerOverlay').classList.remove('hidden');
+  document.getElementById('jobDrawer').classList.remove('hidden');
+  document.body.classList.add('no-scroll');
+
+  document.getElementById('closeDrawerBtn')?.addEventListener('click', closeDrawer);
+  document.getElementById('drawerAppliedBtn')?.addEventListener('click', () => {
+    closeDrawer();
+    navigate('applications');
+  });
+}
+
+function closeDrawer() {
+  ui.drawerJobId = null;
+  document.getElementById('drawerOverlay')?.classList.add('hidden');
+  document.getElementById('jobDrawer')?.classList.add('hidden');
+  if (document.getElementById('appModal')?.classList.contains('hidden')) {
+    document.body.classList.remove('no-scroll');
+  }
+}
+
+// ============================================================================
+// Modals (Apply Flow & Post a Job)
+// ============================================================================
+
+function openModal(html) {
+  document.getElementById('appModalContent').innerHTML = html;
+  document.getElementById('modalOverlay').classList.remove('hidden');
+  document.getElementById('appModal').classList.remove('hidden');
+  document.body.classList.add('no-scroll');
+}
+
+function closeModal() {
+  document.getElementById('modalOverlay')?.classList.add('hidden');
+  document.getElementById('appModal')?.classList.add('hidden');
+  if (!ui.drawerJobId) {
+    document.body.classList.remove('no-scroll');
+  }
+}
+
+function openApplyModal(jobId) {
+  const job = state.jobs.find((j) => j.id === jobId);
+  if (!job) return;
+  const company = getCompany(job.companyId);
+
+  openModal(`
+    <form id="applyForm">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalTitle">Apply for ${esc(job.title)}</h2>
+          <p>${esc(company.name)} &bull; ${esc(job.location)} &bull; ${esc(job.salaryLabel)}</p>
+        </div>
+        <button type="button" class="icon-btn" id="closeModalBtn" aria-label="Close modal">${icon('x', 18)}</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="applyName">Full Name</label>
+            <input type="text" id="applyName" class="text-input" value="${esc(state.profile.name)}" required />
+          </div>
+          <div class="form-field">
+            <label for="applyEmail">Email</label>
+            <input type="email" id="applyEmail" class="text-input" value="${esc(state.profile.email)}" required />
+          </div>
+          <div class="form-field full">
+            <label>Resume</label>
+            <div class="resume-box">
+              <div class="resume-box-info">
+                <span class="resume-icon">${icon('fileText', 19)}</span>
+                <div>
+                  <strong id="applyResumeLabel" style="font-size:13.5px;">${esc(state.profile.resumeName)}</strong>
+                  <div style="font-size:12px;color:#64748B;">Attached from your JOBORA profile</div>
+                </div>
+              </div>
+              <label class="btn btn-sm btn-outline" style="cursor:pointer;">
+                ${icon('upload', 14)} Change
+                <input type="file" id="applyResumeInput" accept=".pdf,.doc,.docx" class="hidden" />
+              </label>
+            </div>
+          </div>
+          <div class="form-field full">
+            <label for="applyNote">Cover Note (optional)</label>
+            <textarea id="applyNote" class="textarea-input" placeholder="Share a quick highlight about why you’re excited about this role..."></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="cancelModalBtn">Cancel</button>
+        <button type="submit" class="btn btn-primary">${icon('send', 15)} Submit Application</button>
+      </div>
+    </form>
+  `);
+
+  let selectedResume = state.profile.resumeName;
+  document.getElementById('closeModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('cancelModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('applyResumeInput')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      selectedResume = file.name;
+      document.getElementById('applyResumeLabel').textContent = selectedResume;
+    }
+  });
+
+  document.getElementById('applyForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const today = new Date().toISOString().slice(0, 10);
+    const applicantName = document.getElementById('applyName').value.trim();
+    const applicantEmail = document.getElementById('applyEmail').value.trim();
+    const note = document.getElementById('applyNote').value.trim();
+
+    state.applications.unshift({
+      id: `app-${Date.now()}`,
+      jobId: job.id,
+      status: 'Applied',
+      appliedDate: today,
+      updatedDate: today,
+      note: note || 'Application submitted via JOBORA One-Click Apply.',
+      interviewSlot: null,
+      resumeName: selectedResume,
+    });
+
+    job.applicantsCount += 1;
+
+    // Also reflect in Recruiter Studio pipeline
+    state.recruiterApplicants.unshift({
+      id: `cand-${Date.now()}`,
+      name: applicantName,
+      initials: getInitials(applicantName),
+      role: job.title,
+      jobId: job.id,
+      location: state.profile.location,
+      experience: state.profile.experience,
+      match: computeMatch(job),
+      status: 'New',
+      appliedAgo: 'Just now',
+      skills: state.profile.skills.slice(0, 3),
+      email: applicantEmail,
+    });
+
+    addNotification(`Application sent to ${company.name} for ${job.title}`, 'applied');
+    persist();
+    closeModal();
+    if (ui.drawerJobId === job.id) {
+      openJobDrawer(job.id);
+    }
+    renderMain();
+    showToast(`Applied to ${job.title} at ${company.name}!`);
+  });
+}
+
+function openPostJobModal() {
+  openModal(`
+    <form id="postJobForm">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalTitle">Post a New Job</h2>
+          <p>Publish directly to the live JOBORA candidate job board.</p>
+        </div>
+        <button type="button" class="icon-btn" id="closeModalBtn" aria-label="Close modal">${icon('x', 18)}</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-field full">
+            <label for="postTitle">Role Title</label>
+            <input type="text" id="postTitle" class="text-input" placeholder="e.g. Staff Product Engineer" required />
+          </div>
+          <div class="form-field">
+            <label for="postCompany">Company</label>
+            <select id="postCompany" class="select-input" style="width:100%;">
+              ${state.companies.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="postCategory">Category</label>
+            <select id="postCategory" class="select-input" style="width:100%;">
+              ${CATEGORIES.filter((c) => c !== 'All').map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="postLocation">Location</label>
+            <input type="text" id="postLocation" class="text-input" placeholder="e.g. Bengaluru, IN or Remote" required />
+          </div>
+          <div class="form-field">
+            <label for="postWorkMode">Work Mode</label>
+            <select id="postWorkMode" class="select-input" style="width:100%;">
+              <option value="Remote">Remote</option>
+              <option value="Hybrid">Hybrid</option>
+              <option value="On-site">On-site</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="postExperience">Experience Level</label>
+            <select id="postExperience" class="select-input" style="width:100%;">
+              <option value="Entry">Entry</option>
+              <option value="Mid-Level" selected>Mid-Level</option>
+              <option value="Senior">Senior</option>
+              <option value="Lead">Lead</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="postType">Employment Type</label>
+            <select id="postType" class="select-input" style="width:100%;">
+              <option value="Full-time">Full-time</option>
+              <option value="Contract">Contract</option>
+              <option value="Internship">Internship</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="postSalMin">Min Salary ($k)</label>
+            <input type="number" id="postSalMin" class="text-input" value="95" min="10" max="500" required />
+          </div>
+          <div class="form-field">
+            <label for="postSalMax">Max Salary ($k)</label>
+            <input type="number" id="postSalMax" class="text-input" value="135" min="15" max="600" required />
+          </div>
+          <div class="form-field full">
+            <label for="postSkills">Skills (comma-separated)</label>
+            <input type="text" id="postSkills" class="text-input" placeholder="React, TypeScript, Node.js, AWS" required />
+          </div>
+          <div class="form-field full">
+            <label for="postSummary">Role Summary</label>
+            <textarea id="postSummary" class="textarea-input" placeholder="Briefly describe what this role builds and why it matters..." required></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="cancelModalBtn">Cancel</button>
+        <button type="submit" class="btn btn-primary">${icon('plus', 15)} Publish Job</button>
+      </div>
+    </form>
+  `);
+
+  document.getElementById('closeModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('cancelModalBtn')?.addEventListener('click', closeModal);
+
+  document.getElementById('postJobForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const min = Number(document.getElementById('postSalMin').value);
+    const max = Math.max(min + 10, Number(document.getElementById('postSalMax').value));
+    const skills = document
+      .getElementById('postSkills')
+      .value.split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const newJob = {
+      id: `job-${Date.now()}`,
+      title: document.getElementById('postTitle').value.trim(),
+      companyId: document.getElementById('postCompany').value,
+      location: document.getElementById('postLocation').value.trim(),
+      workMode: document.getElementById('postWorkMode').value,
+      type: document.getElementById('postType').value,
+      category: document.getElementById('postCategory').value,
+      experience: document.getElementById('postExperience').value,
+      salaryMin: min,
+      salaryMax: max,
+      salaryLabel: `$${min}k – $${max}k`,
+      postedDaysAgo: 0,
+      featured: true,
+      urgent: false,
+      applicantsCount: 0,
+      skills: skills.length ? skills : ['Communication', 'Problem Solving'],
+      summary: document.getElementById('postSummary').value.trim(),
+      responsibilities: [
+        'Own high-impact initiatives from concept through production launch.',
+        'Collaborate closely with cross-functional product, design, and engineering partners.',
+        'Champion quality, reliability, and clear technical communication.',
+      ],
+      requirements: [
+        'Proven track record delivering results in a fast-moving environment.',
+        'Strong collaboration skills and user-focused mindset.',
+      ],
+      benefits: ['Flexible Work Options', 'Health & Wellness Cover', 'Learning Stipend', 'Performance Bonus'],
+    };
+
+    state.jobs.unshift(newJob);
+    const company = getCompany(newJob.companyId);
+    addNotification(`New role published: ${newJob.title} at ${company.name}`, 'posted');
+    persist();
+    closeModal();
+    renderMain();
+    showToast(`Published "${newJob.title}" to the live board!`);
+  });
+}
+
+// ============================================================================
+// Navigation & Actions
+// ============================================================================
+
+function navigate(view) {
+  state.view = view;
+  persist();
+  renderMain();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function switchMode(mode) {
+  state.mode = mode;
+  state.view = mode === 'recruiter' ? 'recruiter' : 'discover';
+  persist();
+  renderMain();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  showToast(mode === 'recruiter' ? 'Switched to Recruiter Studio' : 'Switched to Candidate Mode');
+}
+
+function toggleSave(jobId) {
+  const idx = state.savedIds.indexOf(jobId);
+  if (idx >= 0) {
+    state.savedIds.splice(idx, 1);
+    showToast('Removed from saved jobs');
+  } else {
+    state.savedIds.push(jobId);
+    showToast('Saved to your shortlist');
+  }
+  persist();
+  renderMain();
+  if (ui.drawerJobId === jobId) {
+    openJobDrawer(jobId);
+  }
+}
+
+function resetFilters() {
+  ui.search = '';
+  ui.location = '';
+  ui.category = 'All';
+  ui.workMode = 'All';
+  ui.experience = 'All';
+  ui.minSalary = 0;
+  ui.sort = 'relevant';
+  ui.companyFilter = null;
+  renderMain();
+}
+
+// ============================================================================
+// Event Listeners
+// ============================================================================
+
+function attachViewListeners() {
+  // Hero search form
+  document.getElementById('heroSearchForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    ui.search = document.getElementById('searchInput')?.value || '';
+    ui.location = document.getElementById('locationInput')?.value || '';
+    renderMain();
+  });
+
+  // Live typing sync (with lightweight debounce)
+  let searchTimer;
+  const searchInput = document.getElementById('searchInput');
+  searchInput?.addEventListener('input', (e) => {
+    ui.search = e.target.value;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      const caret = e.target.selectionStart;
+      renderMain();
+      const next = document.getElementById('searchInput');
+      if (next) {
+        next.focus();
+        next.setSelectionRange(caret, caret);
+      }
+    }, 280);
+  });
+
+  // Keep location input synced so clicking filters never clears it
+  document.getElementById('locationInput')?.addEventListener('input', (e) => {
+    ui.location = e.target.value;
+  });
+
+  // Filters
+  document.getElementById('resetFiltersBtn')?.addEventListener('click', resetFilters);
+  document.getElementById('emptyResetBtn')?.addEventListener('click', resetFilters);
+  document.getElementById('clearCompanyFilterBtn')?.addEventListener('click', () => {
+    ui.companyFilter = null;
+    renderMain();
+  });
+
+  document.getElementById('mobileFilterToggle')?.addEventListener('click', () => {
+    ui.mobileFiltersOpen = !ui.mobileFiltersOpen;
+    document.getElementById('filtersSidebar')?.classList.toggle('open', ui.mobileFiltersOpen);
+  });
+
+  document.getElementById('sortSelect')?.addEventListener('change', (e) => {
+    ui.sort = e.target.value;
+    renderMain();
+  });
+
+  document.getElementById('salaryRange')?.addEventListener('input', (e) => {
+    const val = Number(e.target.value);
+    const label = document.getElementById('salaryValueLabel');
+    if (label) label.textContent = val > 0 ? `$${val}k+` : 'Any';
+  });
+  document.getElementById('salaryRange')?.addEventListener('change', (e) => {
+    ui.minSalary = Number(e.target.value);
+    renderMain();
+  });
+
+  // Recruiter Studio
+  document.getElementById('openPostJobBtn')?.addEventListener('click', openPostJobModal);
+  document.getElementById('openPostJobBtnSecondary')?.addEventListener('click', openPostJobModal);
+
+  document.querySelectorAll('[data-cand-status]').forEach((sel) => {
+    sel.addEventListener('change', (e) => {
+      const candId = e.target.dataset.candStatus;
+      const cand = state.recruiterApplicants.find((c) => c.id === candId);
+      if (cand) {
+        cand.status = e.target.value;
+        persist();
+        showToast(`${cand.name} moved to ${cand.status}`);
+        renderMain();
+      }
+    });
+  });
+
+  // Profile form
+  document.getElementById('addSkillBtn')?.addEventListener('click', () => {
+    const input = document.getElementById('newSkillInput');
+    const skill = input?.value.trim();
+    if (!skill) return;
+    if (!state.profile.skills.some((s) => s.toLowerCase() === skill.toLowerCase())) {
+      state.profile.skills.push(skill);
+      persist();
+      renderMain();
+      showToast(`Added skill: ${skill}`);
+    }
+  });
+
+  document.getElementById('newSkillInput')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      document.getElementById('addSkillBtn')?.click();
+    }
+  });
+
+  document.getElementById('profileResumeInput')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      state.profile.resumeName = file.name;
+      persist();
+      renderMain();
+      showToast(`Resume updated to ${file.name}`);
+    }
+  });
+
+  document.getElementById('profileForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = document.getElementById('profName').value.trim();
+    state.profile = {
+      ...state.profile,
+      name,
+      initials: getInitials(name),
+      email: document.getElementById('profEmail').value.trim(),
+      headline: document.getElementById('profHeadline').value.trim(),
+      location: document.getElementById('profLocation').value.trim(),
+      experience: document.getElementById('profExperience').value.trim(),
+      expectedSalary: document.getElementById('profSalary').value.trim(),
+      bio: document.getElementById('profBio').value.trim(),
+      openToWork: document.getElementById('profOpenToWork').checked,
+    };
+    persist();
+    renderMain();
+    showToast('Profile saved — match scores updated!');
+  });
+}
+
+// Global click delegation
+document.addEventListener('click', (e) => {
+  const target = e.target;
+
+  // Close notification popover if clicking outside
+  const popover = document.getElementById('notifPopover');
+  const notifBtn = document.getElementById('notifBtn');
+  if (popover && !popover.classList.contains('hidden')) {
+    if (!popover.contains(target) && !notifBtn?.contains(target)) {
+      popover.classList.add('hidden');
+    }
+  }
+
+  // Save toggle
+  const saveEl = target.closest('[data-toggle-save]');
+  if (saveEl) {
+    e.stopPropagation();
+    toggleSave(saveEl.dataset.toggleSave);
+    return;
+  }
+
+  // Quick apply
+  const applyEl = target.closest('[data-quick-apply]');
+  if (applyEl) {
+    e.stopPropagation();
+    openApplyModal(applyEl.dataset.quickApply);
+    return;
+  }
+
+  // Withdraw application
+  const withdrawEl = target.closest('[data-withdraw-app]');
+  if (withdrawEl) {
+    e.stopPropagation();
+    const appId = withdrawEl.dataset.withdrawApp;
+    state.applications = state.applications.filter((a) => a.id !== appId);
+    persist();
+    renderMain();
+    showToast('Application withdrawn');
+    return;
+  }
+
+  // Delete job (Recruiter Studio)
+  const delJobEl = target.closest('[data-delete-job]');
+  if (delJobEl) {
+    e.stopPropagation();
+    const jobId = delJobEl.dataset.deleteJob;
+    const job = state.jobs.find((j) => j.id === jobId);
+    state.jobs = state.jobs.filter((j) => j.id !== jobId);
+    state.savedIds = state.savedIds.filter((id) => id !== jobId);
+    persist();
+    renderMain();
+    if (job) showToast(`Removed "${job.title}"`);
+    return;
+  }
+
+  // Remove skill
+  const remSkillEl = target.closest('[data-remove-skill]');
+  if (remSkillEl) {
+    const skill = remSkillEl.dataset.removeSkill;
+    state.profile.skills = state.profile.skills.filter((s) => s !== skill);
+    persist();
+    renderMain();
+    return;
+  }
+
+  // Quick search chip
+  const chipEl = target.closest('[data-quick-term]');
+  if (chipEl) {
+    const term = chipEl.dataset.quickTerm;
+    if (term === 'Remote') {
+      ui.workMode = 'Remote';
+      ui.search = '';
+    } else {
+      ui.search = term;
+    }
+    renderMain();
+    return;
+  }
+
+  // Category filter
+  const catEl = target.closest('[data-category]');
+  if (catEl) {
+    ui.category = catEl.dataset.category;
+    renderMain();
+    return;
+  }
+
+  // Work mode filter
+  const modeEl = target.closest('[data-work-mode]');
+  if (modeEl) {
+    ui.workMode = modeEl.dataset.workMode;
+    renderMain();
+    return;
+  }
+
+  // Experience filter
+  const expEl = target.closest('[data-experience]');
+  if (expEl) {
+    ui.experience = expEl.dataset.experience;
+    renderMain();
+    return;
+  }
+
+  // Application stage tab
+  const appStageEl = target.closest('[data-app-stage]');
+  if (appStageEl) {
+    ui.appStageFilter = appStageEl.dataset.appStage;
+    renderMain();
+    return;
+  }
+
+  // Recruiter stage tab
+  const recStageEl = target.closest('[data-recruiter-stage]');
+  if (recStageEl) {
+    ui.recruiterStageFilter = recStageEl.dataset.recruiterStage;
+    renderMain();
+    return;
+  }
+
+  // Company -> jobs filter
+  const compJobsEl = target.closest('[data-view-company-jobs]');
+  if (compJobsEl) {
+    ui.companyFilter = compJobsEl.dataset.viewCompanyJobs;
+    ui.search = '';
+    ui.category = 'All';
+    ui.workMode = 'All';
+    ui.experience = 'All';
+    navigate('discover');
+    return;
+  }
+
+  // Nav button
+  const navEl = target.closest('[data-nav]');
+  if (navEl) {
+    navigate(navEl.dataset.nav);
+    return;
+  }
+
+  // Switch mode button
+  const swEl = target.closest('[data-switch-mode]');
+  if (swEl) {
+    switchMode(swEl.dataset.switchMode);
+    return;
+  }
+
+  // Open job detail drawer
+  const openJobEl = target.closest('[data-open-job]');
+  if (openJobEl) {
+    openJobDrawer(openJobEl.dataset.openJob);
+    return;
+  }
+});
+
+// Topbar static bindings
+document.getElementById('brandHome')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  ui.companyFilter = null;
+  navigate(state.mode === 'recruiter' ? 'recruiter' : 'discover');
+});
+
+document.getElementById('modeCandidateBtn')?.addEventListener('click', () => switchMode('candidate'));
+document.getElementById('modeRecruiterBtn')?.addEventListener('click', () => switchMode('recruiter'));
+document.getElementById('profileQuickBtn')?.addEventListener('click', () => {
+  state.mode = 'candidate';
+  navigate('profile');
+});
+
+document.getElementById('notifBtn')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  document.getElementById('notifPopover')?.classList.toggle('hidden');
+});
+
+document.getElementById('markAllReadBtn')?.addEventListener('click', () => {
+  state.notifications.forEach((n) => (n.unread = false));
+  persist();
+  renderNotifications();
+  showToast('All notifications marked read');
+});
+
+document.getElementById('drawerOverlay')?.addEventListener('click', closeDrawer);
+document.getElementById('modalOverlay')?.addEventListener('click', closeModal);
+
+// Keyboard accessibility
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (!document.getElementById('appModal')?.classList.contains('hidden')) {
+      closeModal();
+    } else if (ui.drawerJobId) {
+      closeDrawer();
+    } else {
+      document.getElementById('notifPopover')?.classList.add('hidden');
+    }
+  } else if (e.key === '/' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+    const searchInput = document.getElementById('searchInput');
+    if (searchInput) {
+      e.preventDefault();
+      searchInput.focus();
+    }
+  } else if (e.key === 'Enter' && document.activeElement?.dataset?.openJob) {
+    openJobDrawer(document.activeElement.dataset.openJob);
+  }
+});
+
+// Boot
+renderMain();
