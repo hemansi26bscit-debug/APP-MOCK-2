@@ -2170,11 +2170,26 @@ function haversineKm(lat1, lng1, lat2, lng2) {
 }
 
 function getDistanceLabel(co) {
-  if (!ui.userLocation || typeof co.lat !== 'number' || typeof co.lng !== 'number') return '';
+  if (
+    !ui.userLocation ||
+    !Number.isFinite(ui.userLocation.lat) ||
+    !Number.isFinite(ui.userLocation.lng) ||
+    !Number.isFinite(co.lat) ||
+    !Number.isFinite(co.lng)
+  ) {
+    return '';
+  }
   const km = haversineKm(ui.userLocation.lat, ui.userLocation.lng, co.lat, co.lng);
   if (km < 1) return '< 1 km away';
   if (km < 100) return `${km.toFixed(1)} km away`;
   return `${Math.round(km).toLocaleString()} km away`;
+}
+
+function formatCoords(lat, lng) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return '—';
+  const latDir = lat >= 0 ? 'N' : 'S';
+  const lngDir = lng >= 0 ? 'E' : 'W';
+  return `${Math.abs(lat).toFixed(4)}° ${latDir}, ${Math.abs(lng).toFixed(4)}° ${lngDir}`;
 }
 
 function buildOsmEmbedUrl(lat = 12.9352, lng = 77.6945, delta = 0.015) {
@@ -2492,7 +2507,7 @@ function renderCompanyDetailView() {
                       </iframe>
                     </div>
                     <div class="cp-map-footer">
-                      <span class="cand-sub">GPS: <strong>${co.lat.toFixed(4)}, ${co.lng.toFixed(4)}</strong> &bull; ${esc(co.timezone || '')}</span>
+                      <span class="cand-sub">GPS: <strong>${esc(formatCoords(co.lat, co.lng))}</strong> &bull; ${esc(co.timezone || '')}</span>
                       <div style="display:flex;gap:8px;flex-wrap:wrap;">
                         <button type="button" class="btn btn-sm btn-outline" id="cpMapZoomInBtn" aria-label="Zoom in map" title="Zoom in">+</button>
                         <button type="button" class="btn btn-sm btn-outline" id="cpMapZoomOutBtn" aria-label="Zoom out map" title="Zoom out">&minus;</button>
