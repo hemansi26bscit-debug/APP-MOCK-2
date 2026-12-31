@@ -53,6 +53,9 @@ function loadState() {
     jobs: structuredClone(INITIAL_JOBS),
     companies: structuredClone(INITIAL_COMPANIES),
     savedIds: ['job-103', 'job-107'],
+    savedNotes: {
+      'job-103': 'Strong AI product role — highlight SQL & analytics project.',
+    },
     applications: structuredClone(INITIAL_APPLICATIONS),
     recruiterApplicants: structuredClone(INITIAL_RECRUITER_APPLICANTS),
     notifications: structuredClone(INITIAL_NOTIFICATIONS),
@@ -124,6 +127,10 @@ const ui = {
   advMinSalary: 0,
   advSort: 'relevant',
   kbdIndex: -1,
+  // Saved jobs view state
+  savedSearch: '',
+  savedCategory: 'All',
+  savedSort: 'match',
 };
 
 function persist() {
@@ -137,6 +144,7 @@ function persist() {
       jobs: state.jobs,
       companies: state.companies,
       savedIds: state.savedIds,
+      savedNotes: state.savedNotes,
       applications: state.applications,
       recruiterApplicants: state.recruiterApplicants,
       notifications: state.notifications,
@@ -739,6 +747,41 @@ function renderDiscoverView() {
               : ''
           }
 
+          <!-- Bookmarked Favourites Quick Widget -->
+          ${
+            state.savedIds.length > 0
+              ? `
+                <div class="widget-card saved-widget-card">
+                  <div class="widget-head">
+                    <strong>${icon('bookmarkFilled', 14)} Saved Favourites</strong>
+                    <span class="filter-active-badge">${state.savedIds.length}</span>
+                  </div>
+                  <div class="saved-mini-list">
+                    ${state.jobs
+                      .filter((j) => state.savedIds.includes(j.id))
+                      .slice(0, 2)
+                      .map((j) => {
+                        const co = getCompany(j.companyId);
+                        return `
+                          <button type="button" class="saved-mini-item" data-open-job="${esc(j.id)}">
+                            <span class="saved-mini-logo" style="background:${co.gradient}">${esc(co.initials)}</span>
+                            <span class="saved-mini-copy">
+                              <strong>${esc(j.title)}</strong>
+                              <span>${esc(co.name)} &bull; ${esc(j.salaryLabel)}</span>
+                            </span>
+                          </button>
+                        `;
+                      })
+                      .join('')}
+                  </div>
+                  <button type="button" class="btn btn-sm btn-secondary" style="width:100%;margin-top:10px;" data-nav="saved">
+                    View All Saved (${state.savedIds.length})
+                  </button>
+                </div>
+              `
+              : ''
+          }
+
           <!-- Filters Card (Salary, Location, Experience, Job Type, Work Mode) -->
           <aside class="filters-card ${ui.mobileFiltersOpen ? 'open' : ''}" id="filtersSidebar" aria-label="Filter jobs">
             <div class="filters-header">
@@ -886,35 +929,242 @@ function renderDiscoverView() {
   `;
 }
 
+function openSavedNoteModal(jobId) {
+  const job = state.jobs.find((j) => j.id === jobId);
+  if (!job) return;
+  const company = getCompany(job.companyId);
+  const existing = (state.savedNotes || {})[jobId] || '';
+
+  openModal(`
+    <form id="savedNoteForm">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalTitle">Bookmark Note</h2>
+          <p>${esc(job.title)} at ${esc(company.name)}</p>
+        </div>
+        <button type="button" class="icon-btn" id="closeModalBtn" aria-label="Close modal">${icon('x', 18)}</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-field">
+          <label for="savedNoteText">Personal Reminder / Prep Note</label>
+          <textarea id="savedNoteText" class="textarea-input" placeholder="e.g. Tailor resume for React performance, referral contact, application deadline...">${esc(existing)}</textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        ${existing ? `<button type="button" class="btn btn-danger-ghost" id="deleteNoteBtn" style="margin-right:auto;">Delete Note</button>` : ''}
+        <button type="button" class="btn btn-outline" id="cancelModalBtn">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Note</button>
+      </div>
+    </form>
+  `);
+
+  document.getElementById('closeModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('cancelModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('deleteNoteBtn')?.addEventListener('click', () => {
+    if (state.savedNotes) delete state.savedNotes[jobId];
+    persist();
+    closeModal();
+    renderMain();
+    showToast('Bookmark note removed');
+  });
+  document.getElementById('savedNoteForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const val = document.getElementById('savedNoteText').value.trim();
+    if (!state.savedNotes) state.savedNotes = {};
+    if (val) {
+      state.savedNotes[jobId] = val;
+      showToast('Bookmark note saved!');
+    } else {
+      delete state.savedNotes[jobId];
+      showToast('Bookmark note cleared');
+    }
+    persist();
+    closeModal();
+    renderMain();
+  });
+}
+
+function openClearSavedModal() {
+  openModal(`
+    <div class="modal-header">
+      <div>
+        <h2 id="modalTitle">Clear all saved jobs?</h2>
+        <p>This will remove all ${state.savedIds.length} bookmarked roles from your shortlist.</p>
+      </div>
+      <button type="button" class="icon-btn" id="closeModalBtn" aria-label="Close modal">${icon('x', 18)}</button>
+    </div>
+    <div class="modal-body">
+      <p style="font-size:14px;color:#475569;margin:0;">You can always re-bookmark any opportunity later from the Dashboard or Search Jobs page. Submitted applications will not be affected.</p>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline" id="cancelModalBtn">Keep Saved Jobs</button>
+      <button type="button" class="btn btn-primary" id="confirmClearSavedBtn" style="background:linear-gradient(135deg,#E11D48,#F43F5E);box-shadow:none;">Clear All</button>
+    </div>
+  `);
+  document.getElementById('closeModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('cancelModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('confirmClearSavedBtn')?.addEventListener('click', () => {
+    state.savedIds = [];
+    state.savedNotes = {};
+    persist();
+    closeModal();
+    renderMain();
+    showToast('Cleared all saved jobs');
+  });
+}
+
 function renderSavedView() {
-  const savedJobs = state.jobs.filter((j) => state.savedIds.includes(j.id));
+  const allSaved = state.jobs.filter((j) => state.savedIds.includes(j.id));
+  const avgMatch = allSaved.length
+    ? Math.round(allSaved.reduce((acc, j) => acc + computeMatch(j), 0) / allSaved.length)
+    : 0;
+  const maxSalary = allSaved.length
+    ? Math.max(...allSaved.map((j) => j.salaryMax))
+    : 0;
+  const remoteCount = allSaved.filter((j) => j.workMode === 'Remote').length;
+  const savedCategories = ['All', ...Array.from(new Set(allSaved.map((j) => j.category)))];
+
+  const q = ui.savedSearch.trim().toLowerCase();
+  let filtered = allSaved.filter((j) => {
+    if (ui.savedCategory !== 'All' && j.category !== ui.savedCategory) return false;
+    if (q) {
+      const co = getCompany(j.companyId);
+      const note = (state.savedNotes || {})[j.id] || '';
+      const hay = `${j.title} ${co.name} ${j.location} ${j.category} ${note} ${(j.skills || []).join(' ')}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (ui.savedSort === 'salary') {
+    filtered = filtered.sort((a, b) => b.salaryMax - a.salaryMax);
+  } else if (ui.savedSort === 'newest') {
+    filtered = filtered.sort((a, b) => a.postedDaysAgo - b.postedDaysAgo);
+  } else {
+    filtered = filtered.sort((a, b) => computeMatch(b) - computeMatch(a));
+  }
 
   return `
     <div class="page-header">
       <div class="container page-header-inner">
         <div>
-          <div class="page-eyebrow">Your Shortlist</div>
+          <div class="page-eyebrow">${icon('bookmarkFilled', 12)} Your Favourites</div>
           <h1>Saved Jobs</h1>
-          <p>Keep track of roles you’re excited about and apply when you’re ready.</p>
+          <p>Compare your bookmarked opportunities, jot down prep notes, and apply when you’re ready.</p>
         </div>
-        <button type="button" class="btn btn-secondary" data-nav="discover">
-          ${icon('compass', 16)} Explore More Roles
-        </button>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          ${allSaved.length > 0 ? `<button type="button" class="btn btn-outline btn-sm" id="clearAllSavedBtn">${icon('trash', 14)} Clear All</button>` : ''}
+          <button type="button" class="btn btn-primary btn-sm" data-nav="search">
+            ${icon('search', 15)} Find More Roles
+          </button>
+        </div>
       </div>
     </div>
+
     <section class="container">
+      ${
+        allSaved.length > 0
+          ? `
+            <!-- Saved Jobs Summary KPIs -->
+            <div class="dash-kpi-grid" style="margin-bottom:22px;">
+              <div class="dash-kpi-card" style="cursor:default;">
+                <span class="dash-kpi-icon blue">${icon('bookmarkFilled', 18)}</span>
+                <div class="dash-kpi-copy">
+                  <strong>${allSaved.length}</strong>
+                  <span>Bookmarked Roles</span>
+                </div>
+              </div>
+              <div class="dash-kpi-card" style="cursor:default;">
+                <span class="dash-kpi-icon emerald">${icon('sparkles', 18)}</span>
+                <div class="dash-kpi-copy">
+                  <strong>${avgMatch}%</strong>
+                  <span>Avg. Skill Match</span>
+                </div>
+              </div>
+              <div class="dash-kpi-card" style="cursor:default;">
+                <span class="dash-kpi-icon sky">${icon('dollar', 18)}</span>
+                <div class="dash-kpi-copy">
+                  <strong>$${maxSalary}k</strong>
+                  <span>Top Salary Cap</span>
+                </div>
+              </div>
+              <div class="dash-kpi-card" style="cursor:default;">
+                <span class="dash-kpi-icon indigo">${icon('globe', 18)}</span>
+                <div class="dash-kpi-copy">
+                  <strong>${remoteCount}</strong>
+                  <span>Remote Friendly</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Saved Search, Filter & Sort Toolbar -->
+            <div class="saved-toolbar">
+              <div class="saved-search-wrap">
+                ${icon('search', 16)}
+                <input type="text" id="savedSearchInput" placeholder="Filter saved jobs or notes…" value="${esc(ui.savedSearch)}" autocomplete="off" />
+              </div>
+
+              <div class="saved-cats">
+                ${savedCategories
+                  .map(
+                    (cat) => `
+                      <button type="button" class="tab-btn ${ui.savedCategory === cat ? 'active' : ''}" data-saved-cat="${esc(cat)}" style="padding:6px 13px;font-size:12.5px;">
+                        ${esc(cat)}
+                      </button>
+                    `
+                  )
+                  .join('')}
+              </div>
+
+              <select id="savedSortSel" class="select-input" aria-label="Sort saved jobs">
+                <option value="match" ${ui.savedSort === 'match' ? 'selected' : ''}>Highest Match</option>
+                <option value="salary" ${ui.savedSort === 'salary' ? 'selected' : ''}>Highest Salary</option>
+                <option value="newest" ${ui.savedSort === 'newest' ? 'selected' : ''}>Newest First</option>
+              </select>
+            </div>
+          `
+          : ''
+      }
+
       <div class="jobs-list">
         ${
-          savedJobs.length > 0
-            ? savedJobs.map(renderJobCard).join('')
-            : `
-              <div class="empty-state">
-                <div class="empty-icon">${icon('bookmark', 26)}</div>
-                <h3>No saved jobs yet</h3>
-                <p>Tap the bookmark icon on any role to save it here for quick comparison later.</p>
-                <button type="button" class="btn btn-primary" data-nav="discover">Browse Jobs</button>
-              </div>
-            `
+          filtered.length > 0
+            ? filtered
+                .map((job) => {
+                  const note = (state.savedNotes || {})[job.id] || '';
+                  return `
+                    <div class="saved-item-wrap">
+                      ${renderJobCard(job)}
+                      <div class="saved-note-bar ${note ? 'has-note' : ''}">
+                        <div class="saved-note-copy">
+                          ${icon('fileText', 14)}
+                          <span>${note ? `<strong>Note:</strong> ${esc(note)}` : 'Add a personal prep note or application reminder for this favourite role.'}</span>
+                        </div>
+                        <button type="button" class="link-btn" data-edit-saved-note="${esc(job.id)}">
+                          ${note ? 'Edit note' : '+ Add note'}
+                        </button>
+                      </div>
+                    </div>
+                  `;
+                })
+                .join('')
+            : allSaved.length > 0
+              ? `
+                <div class="empty-state">
+                  <div class="empty-icon">${icon('search', 26)}</div>
+                  <h3>No saved jobs match this filter</h3>
+                  <p>Try clearing your saved search or switching back to All categories.</p>
+                  <button type="button" class="btn btn-primary" id="resetSavedFilterBtn">Reset Saved Filters</button>
+                </div>
+              `
+              : `
+                <div class="empty-state">
+                  <div class="empty-icon">${icon('bookmark', 26)}</div>
+                  <h3>Your favourites shortlist is empty</h3>
+                  <p>Tap the bookmark icon on any role across the Dashboard, Search Jobs, or Job Details page to save it here.</p>
+                  <button type="button" class="btn btn-primary" data-nav="discover">Browse Curated Jobs</button>
+                </div>
+              `
         }
       </div>
     </section>
@@ -3095,6 +3345,34 @@ function attachViewListeners() {
   }
 
   // Dashboard KPI & Recommended shortcuts
+  const savedSearchInput = document.getElementById('savedSearchInput');
+  if (savedSearchInput) {
+    let savedTimer;
+    savedSearchInput.addEventListener('input', (e) => {
+      ui.savedSearch = e.target.value;
+      clearTimeout(savedTimer);
+      savedTimer = setTimeout(() => {
+        const caret = e.target.selectionStart;
+        renderMain();
+        const next = document.getElementById('savedSearchInput');
+        if (next) {
+          next.focus();
+          next.setSelectionRange(caret, caret);
+        }
+      }, 240);
+    });
+  }
+  document.getElementById('savedSortSel')?.addEventListener('change', (e) => {
+    ui.savedSort = e.target.value;
+    renderMain();
+  });
+  document.getElementById('clearAllSavedBtn')?.addEventListener('click', openClearSavedModal);
+  document.getElementById('resetSavedFilterBtn')?.addEventListener('click', () => {
+    ui.savedSearch = '';
+    ui.savedCategory = 'All';
+    renderMain();
+  });
+
   const scrollToAllMatches = () => {
     ui.sort = 'relevant';
     const anchor = document.getElementById('allOpportunitiesAnchor');
@@ -3308,11 +3586,27 @@ document.addEventListener('click', (e) => {
     }
   }
 
-  // Save toggle
+  // Save / bookmark toggle
   const saveEl = target.closest('[data-toggle-save]');
   if (saveEl) {
     e.stopPropagation();
     toggleSave(saveEl.dataset.toggleSave);
+    return;
+  }
+
+  // Saved Jobs category filter
+  const savedCatEl = target.closest('[data-saved-cat]');
+  if (savedCatEl) {
+    ui.savedCategory = savedCatEl.dataset.savedCat;
+    renderMain();
+    return;
+  }
+
+  // Saved Job personal note editor
+  const savedNoteEl = target.closest('[data-edit-saved-note]');
+  if (savedNoteEl) {
+    e.stopPropagation();
+    openSavedNoteModal(savedNoteEl.dataset.editSavedNote);
     return;
   }
 
