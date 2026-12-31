@@ -1225,7 +1225,8 @@ function closeModal() {
   document.getElementById('appModal')?.classList.add('hidden');
   const welcomeVisible = !document.getElementById('welcomeScreen')?.classList.contains('hidden');
   const loginVisible = !document.getElementById('loginPage')?.classList.contains('hidden');
-  if (!ui.drawerJobId && !welcomeVisible && !loginVisible) {
+  const registerVisible = !document.getElementById('registerPage')?.classList.contains('hidden');
+  if (!ui.drawerJobId && !welcomeVisible && !loginVisible && !registerVisible) {
     document.body.classList.remove('no-scroll');
   }
 }
@@ -1842,10 +1843,13 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     const splashEl = document.getElementById('splashScreen');
     const loginEl = document.getElementById('loginPage');
+    const regEl = document.getElementById('registerPage');
     if (splashEl && !splashEl.classList.contains('is-hidden') && !splashEl.classList.contains('is-leaving')) {
       dismissSplash();
     } else if (!document.getElementById('appModal')?.classList.contains('hidden')) {
       closeModal();
+    } else if (regEl && !regEl.classList.contains('hidden')) {
+      closeRegisterPage();
     } else if (loginEl && !loginEl.classList.contains('hidden')) {
       closeLoginPage();
     } else if (ui.drawerJobId) {
@@ -2364,123 +2368,312 @@ document.getElementById('fpResendBtn')?.addEventListener('click', () => {
   showToast('Recovery link resent!');
 });
 
-function openSignupModal() {
-  let selectedRole = state.mode === 'recruiter' ? 'recruiter' : 'candidate';
+// ============================================================================
+// Dedicated Registration Page (Separate Job Seeker & Employer Forms)
+// ============================================================================
 
-  openModal(`
-    <form id="signupForm" novalidate>
-      <div class="modal-header">
-        <div>
-          <h2 id="modalTitle">Create your JOBORA account</h2>
-          <p>Start discovering curated roles or hiring top talent today.</p>
-        </div>
-        <button type="button" class="icon-btn" id="closeModalBtn" aria-label="Close modal">${icon('x', 18)}</button>
-      </div>
-      <div class="modal-body">
-        <div class="auth-role-toggle" role="group" aria-label="Choose account type">
-          <button type="button" class="auth-role-option ${selectedRole === 'candidate' ? 'active' : ''}" data-signup-role="candidate">Job Seeker</button>
-          <button type="button" class="auth-role-option ${selectedRole === 'recruiter' ? 'active' : ''}" data-signup-role="recruiter">Recruiter / Employer</button>
-        </div>
+let selectedSeekerResume = '';
 
-        <div id="signupError" class="auth-error hidden" role="alert"></div>
+function evaluatePasswordStrength(pw = '') {
+  if (!pw) return { cls: '', label: 'Enter password' };
+  let score = 0;
+  if (pw.length >= 6) score += 1;
+  if (pw.length >= 10) score += 1;
+  if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score += 1;
+  if (/\d/.test(pw)) score += 1;
+  if (/[^A-Za-z0-9]/.test(pw)) score += 1;
 
-        <div class="form-field" style="margin-bottom:14px;">
-          <label for="signupName">Full Name</label>
-          <div class="input-icon-wrap">
-            <span class="input-lead-icon">${icon('user', 16)}</span>
-            <input type="text" id="signupName" class="text-input" placeholder="Your full name" autocomplete="name" required />
-          </div>
-        </div>
+  if (score <= 2) return { cls: 'weak', label: 'Weak' };
+  if (score <= 3) return { cls: 'fair', label: 'Fair' };
+  return { cls: 'strong', label: 'Strong' };
+}
 
-        <div class="form-field" style="margin-bottom:14px;">
-          <label for="signupEmail">Email Address</label>
-          <div class="input-icon-wrap">
-            <span class="input-lead-icon">${icon('mail', 16)}</span>
-            <input type="email" id="signupEmail" class="text-input" placeholder="you@example.com" autocomplete="email" required />
-          </div>
-        </div>
-
-        <div class="form-field" style="margin-bottom:12px;">
-          <label for="signupPassword">Password</label>
-          <div class="input-icon-wrap has-trail">
-            <span class="input-lead-icon">${icon('lock', 16)}</span>
-            <input type="password" id="signupPassword" class="text-input" placeholder="Create a strong password (6+ chars)" autocomplete="new-password" required />
-            <button type="button" class="input-trail-btn" data-toggle-pw="signupPassword" aria-label="Toggle password visibility">${icon('eye', 16)}</button>
-          </div>
-        </div>
-
-        <p class="auth-switch-note">
-          Already have an account? <button type="button" class="link-btn" id="switchToLoginBtn">Log in</button>
-        </p>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-outline" id="cancelModalBtn">Cancel</button>
-        <button type="submit" class="btn btn-primary">${icon('userPlus', 16)} Create Account</button>
-      </div>
-    </form>
-  `);
-
-  document.getElementById('closeModalBtn')?.addEventListener('click', closeModal);
-  document.getElementById('cancelModalBtn')?.addEventListener('click', closeModal);
-  document.getElementById('switchToLoginBtn')?.addEventListener('click', openLoginModal);
-
-  document.querySelectorAll('[data-signup-role]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      selectedRole = btn.dataset.signupRole;
-      document.querySelectorAll('[data-signup-role]').forEach((b) => {
-        b.classList.toggle('active', b.dataset.signupRole === selectedRole);
-      });
-    });
+function bindPasswordStrength(inputId, fillId, labelId) {
+  document.getElementById(inputId)?.addEventListener('input', (e) => {
+    const { cls, label } = evaluatePasswordStrength(e.target.value);
+    const fill = document.getElementById(fillId);
+    const txt = document.getElementById(labelId);
+    if (fill) fill.className = `pw-strength-fill ${cls}`.trim();
+    if (txt) txt.textContent = label;
   });
+}
 
-  document.querySelector('[data-toggle-pw="signupPassword"]')?.addEventListener('click', (e) => {
-    const input = document.getElementById('signupPassword');
+function populateRegisterAssets() {
+  const set = (id, html) => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = html;
+  };
+  set('regPageLogo', brandLogoSvg(36));
+  set('regBackIcon', icon('arrowLeft', 15));
+  set('tabSeekerIcon', icon('user', 19));
+  set('tabEmployerIcon', icon('building', 19));
+  set('seekerBannerIcon', icon('sparkles', 16));
+  set('employerBannerIcon', icon('briefcase', 16));
+  set('skLockIcon', icon('lock', 16));
+  set('emLockIcon', icon('lock', 16));
+  set('skFileIcon', icon('fileText', 17));
+  document.querySelectorAll('[data-reg-toggle]').forEach((btn) => {
+    btn.innerHTML = icon('eye', 16);
+  });
+}
+
+function switchRegisterTab(tab) {
+  const isSeeker = tab === 'seeker';
+  document.getElementById('tabSeekerBtn')?.classList.toggle('active', isSeeker);
+  document.getElementById('tabSeekerBtn')?.setAttribute('aria-selected', String(isSeeker));
+  document.getElementById('tabEmployerBtn')?.classList.toggle('active', !isSeeker);
+  document.getElementById('tabEmployerBtn')?.setAttribute('aria-selected', String(!isSeeker));
+
+  document.getElementById('seekerRegisterForm')?.classList.toggle('hidden', !isSeeker);
+  document.getElementById('employerRegisterForm')?.classList.toggle('hidden', isSeeker);
+
+  const badgeIcon = document.getElementById('regBadgeIcon');
+  const badgeText = document.getElementById('regBadgeText');
+  const headline = document.getElementById('regPanelHeadline');
+  const desc = document.getElementById('regPanelDesc');
+  const list = document.getElementById('regBenefitsList');
+
+  if (isSeeker) {
+    if (badgeIcon) badgeIcon.innerHTML = icon('user', 14);
+    if (badgeText) badgeText.textContent = 'Job Seeker Onboarding';
+    if (headline) headline.textContent = 'Launch your dream career faster';
+    if (desc) desc.textContent = 'Build your talent profile once, unlock real-time skill match scores, and apply to verified companies in one click.';
+    if (list) {
+      list.innerHTML = `
+        <li>
+          <span class="auth-sec-icon">${icon('sparkles', 17)}</span>
+          <div><strong>Personalized Match Scores</strong><span>Your skills automatically rank the best-fitting roles first.</span></div>
+        </li>
+        <li>
+          <span class="auth-sec-icon">${icon('send', 17)}</span>
+          <div><strong>One-Click Applications</strong><span>Save your resume once and apply in seconds.</span></div>
+        </li>
+        <li>
+          <span class="auth-sec-icon">${icon('trendingUp', 17)}</span>
+          <div><strong>Live Stage Tracking</strong><span>Follow every interview and offer update in one place.</span></div>
+        </li>
+      `;
+    }
+  } else {
+    if (badgeIcon) badgeIcon.innerHTML = icon('building', 14);
+    if (badgeText) badgeText.textContent = 'Employer Onboarding';
+    if (headline) headline.textContent = 'Hire standout talent with confidence';
+    if (desc) desc.textContent = 'Create your verified company page, publish open positions instantly, and manage candidates in Recruiter Studio.';
+    if (list) {
+      list.innerHTML = `
+        <li>
+          <span class="auth-sec-icon">${icon('shield', 17)}</span>
+          <div><strong>Instant Company Listing</strong><span>Your brand appears immediately in the JOBORA directory.</span></div>
+        </li>
+        <li>
+          <span class="auth-sec-icon">${icon('plus', 17)}</span>
+          <div><strong>Live Job Publishing</strong><span>Post open roles that reach matching candidates right away.</span></div>
+        </li>
+        <li>
+          <span class="auth-sec-icon">${icon('users', 17)}</span>
+          <div><strong>Smart Pipeline Studio</strong><span>Review applicants and update hiring stages effortlessly.</span></div>
+        </li>
+      `;
+    }
+  }
+}
+
+function openRegisterPage(initialTab = 'seeker') {
+  populateRegisterAssets();
+  const page = document.getElementById('registerPage');
+  if (!page) return;
+
+  // Hide login page behind if transitioning from Login
+  document.getElementById('loginPage')?.classList.add('hidden');
+  document.getElementById('seekerError')?.classList.add('hidden');
+  document.getElementById('employerError')?.classList.add('hidden');
+
+  const backLabel = document.querySelector('#registerBackBtn span:last-child');
+  if (backLabel) {
+    backLabel.textContent = state.hasEntered ? 'Back to JOBORA' : 'Back to Welcome';
+  }
+
+  switchRegisterTab(initialTab);
+  page.classList.remove('hidden');
+  page.scrollTop = 0;
+  document.body.classList.add('no-scroll');
+}
+
+function closeRegisterPage() {
+  document.getElementById('registerPage')?.classList.add('hidden');
+  const welcomeVisible = !document.getElementById('welcomeScreen')?.classList.contains('hidden');
+  const loginVisible = !document.getElementById('loginPage')?.classList.contains('hidden');
+  if (!welcomeVisible && !loginVisible && !ui.drawerJobId) {
+    document.body.classList.remove('no-scroll');
+  }
+}
+
+function openSignupModal() {
+  openRegisterPage(state.mode === 'recruiter' ? 'employer' : 'seeker');
+}
+
+// Password strength meters
+bindPasswordStrength('skPassword', 'skStrengthFill', 'skStrengthLabel');
+bindPasswordStrength('emPassword', 'emStrengthFill', 'emStrengthLabel');
+
+// Password visibility toggles inside registration forms
+document.querySelectorAll('[data-reg-toggle]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const input = document.getElementById(btn.dataset.regToggle);
     if (!input) return;
     const isHidden = input.type === 'password';
     input.type = isHidden ? 'text' : 'password';
-    e.currentTarget.innerHTML = icon(isHidden ? 'eyeOff' : 'eye', 16);
+    btn.innerHTML = icon(isHidden ? 'eyeOff' : 'eye', 16);
+  });
+});
+
+// Tab switchers
+document.getElementById('tabSeekerBtn')?.addEventListener('click', () => switchRegisterTab('seeker'));
+document.getElementById('tabEmployerBtn')?.addEventListener('click', () => switchRegisterTab('employer'));
+document.getElementById('registerBackBtn')?.addEventListener('click', closeRegisterPage);
+document.getElementById('regGoLoginBtn')?.addEventListener('click', () => {
+  closeRegisterPage();
+  openLoginPage(false);
+});
+
+// Seeker Resume File Picker
+document.getElementById('skResumeInput')?.addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  if (file) {
+    selectedSeekerResume = file.name;
+    const label = document.getElementById('skResumeName');
+    if (label) label.textContent = selectedSeekerResume;
+  }
+});
+
+// Job Seeker Registration Submit
+document.getElementById('seekerRegisterForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const errBox = document.getElementById('seekerError');
+  const showErr = (msg) => {
+    errBox.textContent = msg;
+    errBox.classList.remove('hidden');
+    errBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  const name = document.getElementById('skName').value.trim();
+  const email = document.getElementById('skEmail').value.trim();
+  const password = document.getElementById('skPassword').value;
+  const confirmPw = document.getElementById('skConfirmPw').value;
+  const headline = document.getElementById('skHeadline').value.trim();
+  const location = document.getElementById('skLocation').value.trim();
+  const workPref = document.getElementById('skWorkPref').value;
+  const experience = document.getElementById('skExperience').value;
+  const expectedSalary = document.getElementById('skSalary').value.trim() || '$70k – $95k';
+  const skills = document
+    .getElementById('skSkills')
+    .value.split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const terms = document.getElementById('skTerms').checked;
+
+  if (name.length < 2) return showErr('Please enter your full name.');
+  if (!EMAIL_RE.test(email)) return showErr('Please enter a valid email address.');
+  if (password.length < 6) return showErr('Password must be at least 6 characters long.');
+  if (password !== confirmPw) return showErr('Passwords do not match. Please re-enter.');
+  if (!headline) return showErr('Please enter your target job title or headline.');
+  if (!location) return showErr('Please enter your city or preferred location.');
+  if (skills.length === 0) return showErr('Please add at least one key skill (comma-separated).');
+  if (!terms) return showErr('Please accept the Terms of Service & Privacy Policy.');
+
+  errBox.classList.add('hidden');
+  const passwordHash = await hashPassword(password);
+
+  state.authUser = { name, email, role: 'candidate', passwordHash };
+  state.profile = {
+    ...state.profile,
+    name,
+    initials: getInitials(name),
+    email,
+    headline: `${headline} • ${workPref}`,
+    location,
+    experience,
+    expectedSalary,
+    skills,
+    resumeName: selectedSeekerResume || state.profile.resumeName,
+    openToWork: true,
+  };
+  state.mode = 'candidate';
+  state.view = 'discover';
+
+  addNotification(`Welcome to JOBORA, ${name}! Job match scores are calibrated to your ${skills.length} skills.`, 'match');
+  closeRegisterPage();
+  enterApp(`Job Seeker account created — welcome, ${name}!`);
+});
+
+// Employer Registration Submit
+document.getElementById('employerRegisterForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const errBox = document.getElementById('employerError');
+  const showErr = (msg) => {
+    errBox.textContent = msg;
+    errBox.classList.remove('hidden');
+    errBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  const name = document.getElementById('emName').value.trim();
+  const email = document.getElementById('emEmail').value.trim();
+  const password = document.getElementById('emPassword').value;
+  const confirmPw = document.getElementById('emConfirmPw').value;
+  const companyName = document.getElementById('emCompany').value.trim();
+  const industry = document.getElementById('emIndustry').value;
+  const size = document.getElementById('emSize').value;
+  const location = document.getElementById('emLocation').value.trim();
+  const website = document.getElementById('emWebsite').value.trim();
+  const about = document.getElementById('emAbout').value.trim();
+  const terms = document.getElementById('emTerms').checked;
+
+  if (name.length < 2) return showErr('Please enter your full name.');
+  if (!EMAIL_RE.test(email)) return showErr('Please enter a valid work email address.');
+  if (password.length < 6) return showErr('Password must be at least 6 characters long.');
+  if (password !== confirmPw) return showErr('Passwords do not match. Please re-enter.');
+  if (companyName.length < 2) return showErr('Please enter your company name.');
+  if (!location) return showErr('Please enter your company headquarters or city.');
+  if (about.length < 10) return showErr('Please add a brief description about your company.');
+  if (!terms) return showErr('Please confirm employer authorization & terms.');
+
+  errBox.classList.add('hidden');
+  const passwordHash = await hashPassword(password);
+
+  // Add the newly registered company live into JOBORA directory
+  const slug = companyName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `company-${Date.now()}`;
+  const companyId = state.companies.some((c) => c.id === slug) ? `${slug}-${Date.now().toString().slice(-4)}` : slug;
+  state.companies.unshift({
+    id: companyId,
+    name: companyName,
+    initials: getInitials(companyName),
+    gradient: 'linear-gradient(135deg, #1E40AF 0%, #0EA5E9 100%)',
+    industry,
+    location,
+    size,
+    rating: 5.0,
+    verified: true,
+    founded: String(new Date().getFullYear()),
+    about,
+    website: website || `${slug}.example`,
   });
 
-  document.getElementById('signupForm')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const name = document.getElementById('signupName').value.trim();
-    const email = document.getElementById('signupEmail').value.trim();
-    const password = document.getElementById('signupPassword').value;
-    const errBox = document.getElementById('signupError');
+  state.authUser = { name, email, role: 'recruiter', companyId, companyName, passwordHash };
+  state.profile = {
+    ...state.profile,
+    name,
+    initials: getInitials(name),
+    email,
+    headline: `Hiring Lead at ${companyName}`,
+    location,
+  };
+  state.mode = 'recruiter';
+  state.view = 'recruiter';
 
-    if (!name || name.length < 2) {
-      errBox.textContent = 'Please enter your full name.';
-      errBox.classList.remove('hidden');
-      return;
-    }
-    if (!EMAIL_RE.test(email)) {
-      errBox.textContent = 'Please enter a valid email address.';
-      errBox.classList.remove('hidden');
-      return;
-    }
-    if (!password || password.length < 6) {
-      errBox.textContent = 'Password must be at least 6 characters long.';
-      errBox.classList.remove('hidden');
-      return;
-    }
-
-    const passwordHash = await hashPassword(password);
-    state.authUser = { name, email, role: selectedRole, passwordHash };
-    state.profile = {
-      ...state.profile,
-      name,
-      initials: getInitials(name),
-      email,
-    };
-    state.mode = selectedRole;
-    state.view = selectedRole === 'recruiter' ? 'recruiter' : 'discover';
-
-    addNotification(`Welcome to JOBORA, ${name}! Your ${selectedRole === 'recruiter' ? 'Recruiter Studio' : 'talent profile'} is ready.`, 'match');
-    closeModal();
-    closeLoginPage();
-    enterApp(`Account created — welcome to JOBORA, ${name}!`);
-  });
-}
+  addNotification(`${companyName} is now live on JOBORA! Post your first role from Recruiter Studio.`, 'posted');
+  closeRegisterPage();
+  enterApp(`Employer account created for ${companyName}!`);
+});
 
 // Welcome screen bindings
 document.getElementById('welcomeGetStartedBtn')?.addEventListener('click', () => {
@@ -2488,10 +2681,11 @@ document.getElementById('welcomeGetStartedBtn')?.addEventListener('click', () =>
 });
 document.getElementById('welcomeLoginBtn')?.addEventListener('click', () => openLoginPage(false));
 document.getElementById('welcomeNavLoginBtn')?.addEventListener('click', () => openLoginPage(false));
-document.getElementById('welcomeSignupBtn')?.addEventListener('click', openSignupModal);
-document.getElementById('welcomeNavSignupBtn')?.addEventListener('click', openSignupModal);
+document.getElementById('welcomeSignupBtn')?.addEventListener('click', () => openRegisterPage('seeker'));
+document.getElementById('welcomeNavSignupBtn')?.addEventListener('click', () => openRegisterPage('seeker'));
 document.getElementById('openWelcomeBtn')?.addEventListener('click', () => showWelcomeScreen(true));
 document.getElementById('openLoginPageBtn')?.addEventListener('click', () => openLoginPage(false));
+document.getElementById('openRegisterPageBtn')?.addEventListener('click', () => openRegisterPage('seeker'));
 
 document.getElementById('splashSkipBtn')?.addEventListener('click', dismissSplash);
 document.getElementById('replaySplashBtn')?.addEventListener('click', () => {

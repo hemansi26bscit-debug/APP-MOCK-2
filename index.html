@@ -372,6 +372,271 @@
     </div>
   </section>
 
+  <!-- Dedicated Registration Page (Separate Job Seeker & Employer Forms) -->
+  <section id="registerPage" class="auth-page hidden" role="dialog" aria-modal="true" aria-labelledby="registerPageTitle">
+    <div class="auth-page-grid register-grid">
+      <!-- Left Adaptive Brand Panel -->
+      <aside class="auth-brand-panel">
+        <div class="auth-panel-grid-bg" aria-hidden="true"></div>
+        <div class="auth-panel-orb auth-orb-1" aria-hidden="true"></div>
+        <div class="auth-panel-orb auth-orb-2" aria-hidden="true"></div>
+
+        <div class="auth-panel-inner">
+          <div class="auth-panel-top">
+            <button type="button" class="auth-back-btn" id="registerBackBtn">
+              <span id="regBackIcon"></span>
+              <span>Back to Welcome</span>
+            </button>
+
+            <div class="auth-brand-row">
+              <span class="brand-mark" id="regPageLogo"></span>
+              <div class="auth-brand-text">
+                <strong>JOBORA</strong>
+                <span>Talent Cloud</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="auth-panel-body">
+            <div class="auth-shield-pill" id="regRoleBadge">
+              <span id="regBadgeIcon"></span>
+              <span id="regBadgeText">Job Seeker Onboarding</span>
+            </div>
+
+            <h2 id="regPanelHeadline">Launch your dream career faster</h2>
+            <p id="regPanelDesc">Build your talent profile once, unlock real-time skill match scores, and apply to verified companies in one click.</p>
+
+            <ul class="auth-security-list" id="regBenefitsList"></ul>
+          </div>
+
+          <div class="auth-panel-footer">
+            <span class="splash-live-dot"></span>
+            <span>Free to join &bull; Verified JOBORA Community</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right Separate Registration Forms -->
+      <div class="auth-form-panel register-form-panel">
+        <div class="auth-card register-card">
+          <div class="auth-card-header" style="margin-bottom:18px;">
+            <h1 id="registerPageTitle">Create your account</h1>
+            <p>Choose your account type to open its dedicated registration form.</p>
+          </div>
+
+          <!-- Role Switcher Cards -->
+          <div class="reg-role-cards" role="tablist" aria-label="Registration account type">
+            <button type="button" role="tab" aria-selected="true" class="reg-role-card active" id="tabSeekerBtn" data-reg-tab="seeker">
+              <span class="reg-role-icon" id="tabSeekerIcon"></span>
+              <span class="reg-role-copy">
+                <strong>Job Seeker</strong>
+                <span>Find roles &amp; apply</span>
+              </span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" class="reg-role-card" id="tabEmployerBtn" data-reg-tab="employer">
+              <span class="reg-role-icon" id="tabEmployerIcon"></span>
+              <span class="reg-role-copy">
+                <strong>Employer</strong>
+                <span>Post jobs &amp; hire</span>
+              </span>
+            </button>
+          </div>
+
+          <!-- JOB SEEKER REGISTRATION FORM -->
+          <form id="seekerRegisterForm" class="reg-form-panel" novalidate>
+            <div class="reg-form-banner seeker">
+              <span id="seekerBannerIcon"></span>
+              <span><strong>Job Seeker Form</strong> — Build your career profile &amp; resume</span>
+            </div>
+
+            <div id="seekerError" class="auth-error hidden" role="alert"></div>
+
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="skName">Full Name *</label>
+                <input type="text" id="skName" class="text-input" placeholder="e.g. Ananya Verma" autocomplete="name" required />
+              </div>
+              <div class="form-field">
+                <label for="skEmail">Email Address *</label>
+                <input type="email" id="skEmail" class="text-input" placeholder="you@example.com" autocomplete="email" required />
+              </div>
+
+              <div class="form-field">
+                <label for="skPassword">Password *</label>
+                <div class="input-icon-wrap has-trail">
+                  <span class="input-lead-icon" id="skLockIcon"></span>
+                  <input type="password" id="skPassword" class="text-input" placeholder="Min. 6 characters" autocomplete="new-password" required />
+                  <button type="button" class="input-trail-btn" data-reg-toggle="skPassword" aria-label="Toggle password visibility"></button>
+                </div>
+                <div class="pw-strength" aria-live="polite">
+                  <div class="pw-strength-track"><div class="pw-strength-fill" id="skStrengthFill"></div></div>
+                  <span class="pw-strength-label" id="skStrengthLabel">Enter password</span>
+                </div>
+              </div>
+              <div class="form-field">
+                <label for="skConfirmPw">Confirm Password *</label>
+                <input type="password" id="skConfirmPw" class="text-input" placeholder="Re-enter password" autocomplete="new-password" required />
+              </div>
+
+              <div class="form-field full">
+                <label for="skHeadline">Target Job Title / Headline *</label>
+                <input type="text" id="skHeadline" class="text-input" placeholder="e.g. Frontend Engineer, UI/UX Designer, Data Analyst" required />
+              </div>
+
+              <div class="form-field">
+                <label for="skLocation">Location *</label>
+                <input type="text" id="skLocation" class="text-input" placeholder="e.g. Bengaluru, IN" required />
+              </div>
+              <div class="form-field">
+                <label for="skWorkPref">Work Preference</label>
+                <select id="skWorkPref" class="select-input" style="width:100%;">
+                  <option value="Hybrid">Hybrid</option>
+                  <option value="Remote">Remote</option>
+                  <option value="On-site">On-site</option>
+                </select>
+              </div>
+
+              <div class="form-field">
+                <label for="skExperience">Experience Level</label>
+                <select id="skExperience" class="select-input" style="width:100%;">
+                  <option value="0–1 years (Entry)">0–1 years (Entry)</option>
+                  <option value="2–4 years (Mid-Level)" selected>2–4 years (Mid-Level)</option>
+                  <option value="5–8 years (Senior)">5–8 years (Senior)</option>
+                  <option value="8+ years (Lead)">8+ years (Lead)</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="skSalary">Expected Salary</label>
+                <input type="text" id="skSalary" class="text-input" placeholder="e.g. $70k – $95k" />
+              </div>
+
+              <div class="form-field full">
+                <label for="skSkills">Key Skills (comma-separated) *</label>
+                <input type="text" id="skSkills" class="text-input" placeholder="React, JavaScript, TypeScript, Figma, SQL" required />
+              </div>
+
+              <div class="form-field full">
+                <label>Resume / CV (Optional)</label>
+                <div class="reg-file-picker">
+                  <span id="skFileIcon"></span>
+                  <span class="reg-file-text" id="skResumeName">Upload PDF or DOCX resume</span>
+                  <label class="btn btn-sm btn-outline" style="cursor:pointer;">
+                    Choose File
+                    <input type="file" id="skResumeInput" accept=".pdf,.doc,.docx" class="hidden" />
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <label class="checkbox-label reg-terms">
+              <input type="checkbox" id="skTerms" required />
+              <span>I agree to JOBORA’s Terms of Service &amp; Privacy Policy.</span>
+            </label>
+
+            <button type="submit" class="btn btn-primary btn-lg auth-submit-btn">
+              <span>Create Job Seeker Account</span>
+            </button>
+          </form>
+
+          <!-- EMPLOYER / RECRUITER REGISTRATION FORM -->
+          <form id="employerRegisterForm" class="reg-form-panel hidden" novalidate>
+            <div class="reg-form-banner employer">
+              <span id="employerBannerIcon"></span>
+              <span><strong>Employer Form</strong> — Register your company &amp; start hiring</span>
+            </div>
+
+            <div id="employerError" class="auth-error hidden" role="alert"></div>
+
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="emName">Your Full Name *</label>
+                <input type="text" id="emName" class="text-input" placeholder="e.g. Vikram Nair" autocomplete="name" required />
+              </div>
+              <div class="form-field">
+                <label for="emEmail">Work Email *</label>
+                <input type="email" id="emEmail" class="text-input" placeholder="you@company.com" autocomplete="email" required />
+              </div>
+
+              <div class="form-field">
+                <label for="emPassword">Password *</label>
+                <div class="input-icon-wrap has-trail">
+                  <span class="input-lead-icon" id="emLockIcon"></span>
+                  <input type="password" id="emPassword" class="text-input" placeholder="Min. 6 characters" autocomplete="new-password" required />
+                  <button type="button" class="input-trail-btn" data-reg-toggle="emPassword" aria-label="Toggle password visibility"></button>
+                </div>
+                <div class="pw-strength" aria-live="polite">
+                  <div class="pw-strength-track"><div class="pw-strength-fill" id="emStrengthFill"></div></div>
+                  <span class="pw-strength-label" id="emStrengthLabel">Enter password</span>
+                </div>
+              </div>
+              <div class="form-field">
+                <label for="emConfirmPw">Confirm Password *</label>
+                <input type="password" id="emConfirmPw" class="text-input" placeholder="Re-enter password" autocomplete="new-password" required />
+              </div>
+
+              <div class="form-field full">
+                <label for="emCompany">Company Name *</label>
+                <input type="text" id="emCompany" class="text-input" placeholder="e.g. Skybridge Labs" required />
+              </div>
+
+              <div class="form-field">
+                <label for="emIndustry">Industry *</label>
+                <select id="emIndustry" class="select-input" style="width:100%;">
+                  <option value="Software & SaaS">Software &amp; SaaS</option>
+                  <option value="FinTech">FinTech</option>
+                  <option value="Artificial Intelligence">Artificial Intelligence</option>
+                  <option value="HealthTech">HealthTech</option>
+                  <option value="Product Design">Product Design</option>
+                  <option value="E-Commerce">E-Commerce</option>
+                  <option value="Data & Analytics">Data &amp; Analytics</option>
+                  <option value="Payments">Payments</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="emSize">Company Size</label>
+                <select id="emSize" class="select-input" style="width:100%;">
+                  <option value="1–10 employees">1–10 employees</option>
+                  <option value="11–50 employees">11–50 employees</option>
+                  <option value="51–200 employees" selected>51–200 employees</option>
+                  <option value="201–1,000 employees">201–1,000 employees</option>
+                  <option value="1,000+ employees">1,000+ employees</option>
+                </select>
+              </div>
+
+              <div class="form-field">
+                <label for="emLocation">Headquarters / City *</label>
+                <input type="text" id="emLocation" class="text-input" placeholder="e.g. Mumbai, IN" required />
+              </div>
+              <div class="form-field">
+                <label for="emWebsite">Company Website (Optional)</label>
+                <input type="url" id="emWebsite" class="text-input" placeholder="https://company.com" />
+              </div>
+
+              <div class="form-field full">
+                <label for="emAbout">About Your Company &amp; Hiring Focus *</label>
+                <textarea id="emAbout" class="textarea-input" style="min-height:76px;" placeholder="Share your mission, team culture, and the roles you plan to hire..." required></textarea>
+              </div>
+            </div>
+
+            <label class="checkbox-label reg-terms">
+              <input type="checkbox" id="emTerms" required />
+              <span>I confirm I am an authorized representative and agree to JOBORA’s Employer Terms.</span>
+            </label>
+
+            <button type="submit" class="btn btn-primary btn-lg auth-submit-btn">
+              <span>Create Employer Account</span>
+            </button>
+          </form>
+
+          <p class="auth-switch-note">
+            Already have an account? <button type="button" class="link-btn" id="regGoLoginBtn">Sign in here</button>
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <div id="app" class="app-shell">
     <!-- Top Navigation -->
     <header class="topbar" role="banner">
@@ -430,7 +695,9 @@
         <div class="footer-meta">
           <button type="button" class="link-btn" id="openLoginPageBtn">Sign in</button>
           <span class="dot-sep">&bull;</span>
-          <button type="button" class="link-btn" id="openWelcomeBtn">Welcome screen</button>
+          <button type="button" class="link-btn" id="openRegisterPageBtn">Register</button>
+          <span class="dot-sep">&bull;</span>
+          <button type="button" class="link-btn" id="openWelcomeBtn">Welcome</button>
           <span class="dot-sep">&bull;</span>
           <button type="button" class="link-btn" id="replaySplashBtn">Replay intro</button>
           <span class="dot-sep">&bull;</span>
