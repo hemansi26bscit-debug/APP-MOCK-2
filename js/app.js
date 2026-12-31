@@ -160,6 +160,10 @@ const ui = {
   savedSearch: '',
   savedCategory: 'All',
   savedSort: 'match',
+  // Employer dashboard state
+  empCandSearch: '',
+  empJobFilter: 'All',
+  empJobSearch: '',
 };
 
 function persist() {
@@ -1455,90 +1459,349 @@ function renderCompaniesView() {
   `;
 }
 
-function renderRecruiterView() {
-  const activeJobs = state.jobs.length;
-  const totalApplicants = state.recruiterApplicants.length;
-  const interviews = state.recruiterApplicants.filter((a) => a.status === 'Shortlisted').length;
-  const offers = state.recruiterApplicants.filter((a) => a.status === 'Selected').length;
-
-  const filteredApplicants = state.recruiterApplicants.filter(
-    (a) => ui.recruiterStageFilter === 'All' || a.status === ui.recruiterStageFilter
+function syncApplicantToCandidate(cand, extra = {}) {
+  const linkedApp = state.applications.find(
+    (a) => a.jobId === cand.jobId && cand.email?.toLowerCase() === state.profile.email?.toLowerCase()
   );
+  if (linkedApp) {
+    linkedApp.status = cand.status;
+    linkedApp.updatedDate = new Date().toISOString().slice(0, 10);
+    if (extra.interviewSlot !== undefined) {
+      linkedApp.interviewSlot = extra.interviewSlot || null;
+    }
+    if (extra.note) {
+      linkedApp.note = extra.note;
+    }
+    addNotification(`Application updated to ${cand.status} for ${cand.role}`, 'info');
+  }
+}
+
+function openApplicantModal(candId) {
+  const cand = state.recruiterApplicants.find((c) => c.id === candId);
+  if (!cand) return;
+
+  openModal(`
+    <div class="modal-header">
+      <div class="cand-cell">
+        <span class="avatar-circle lg soft" style="width:52px;height:52px;font-size:17px;border:none;">${esc(cand.initials)}</span>
+        <div>
+          <h2 id="modalTitle">${esc(cand.name)}</h2>
+          <p>${esc(cand.role)} &bull; ${esc(cand.location)} &bull; ${esc(cand.experience)}</p>
+        </div>
+      </div>
+      <button type="button" class="icon-btn" id="closeModalBtn" aria-label="Close modal">${icon('x', 18)}</button>
+    </div>
+    <div class="modal-body">
+      <div class="emp-cand-meta-bar">
+        <span class="match-badge ${cand.match >= 88 ? 'high' : ''}">${icon('sparkles', 12)} ${cand.match}% role match</span>
+        <span class="pill ${getStageBadgeClass(cand.status)}">${esc(cand.status)}</span>
+        <span style="font-size:12.5px;color:#64748B;">Applied ${esc(cand.appliedAgo)}</span>
+      </div>
+
+      <div class="drawer-section" style="margin-top:18px;margin-bottom:16px;">
+        <h3>Candidate Skills</h3>
+        <div class="job-skills">
+          ${(cand.skills || []).map((s) => `<span class="skill-chip matched">${esc(s)}</span>`).join('')}
+        </div>
+      </div>
+
+      <div class="drawer-section" style="margin-bottom:16px;">
+        <h3>Update Hiring Status</h3>
+        <div class="emp-stage-btn-grid">
+          ${RECRUITER_STAGES.map(
+            (st) => `
+              <button type="button" class="emp-stage-btn ${cand.status === st ? `active ${getStageBadgeClass(st)}` : ''}" data-modal-set-stage="${esc(st)}">
+                ${icon(getStageBadgeIcon(st), 14)}
+                <span>${esc(st)}</span>
+              </button>
+            `
+          ).join('')}
+        </div>
+      </div>
+
+      <div class="form-field" style="margin-bottom:14px;">
+        <label for="candInterviewInput">Interview Date / Time (Optional)</label>
+        <input type="text" id="candInterviewInput" class="text-input" value="${esc(cand.interviewSlot || '')}" placeholder="e.g. Jan 6, 2027 • 11:00 AM IST" />
+      </div>
+
+      <div class="form-field">
+        <label for="candNoteInput">Recruiter Note / Feedback</label>
+        <textarea id="candNoteInput" class="textarea-input" style="min-height:76px;" placeholder="Add interview notes, strengths, or feedback...">${esc(cand.note || '')}</textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline" id="copyCandEmailBtn" style="margin-right:auto;">
+        ${icon('mail', 15)} Copy Email
+      </button>
+      <button type="button" class="btn btn-outline" id="cancelModalBtn">Close</button>
+      <button type="button" class="btn btn-primary" id="saveCandReviewBtn">Save Update</button>
+    </div>
+  `);
+
+  let chosenStatus = cand.status;
+  document.getElementById('closeModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('cancelModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('copyCandEmailBtn')?.addEventListener('click', () => {
+    navigator.clipboard?.writeText(cand.email || '').catch(() => {});
+    showToast(`Copied ${cand.email}`);
+  });
+
+  document.querySelectorAll('[data-modal-set-stage]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      chosenStatus = btn.dataset.modalSetStage;
+      document.querySelectorAll('[data-modal-set-stage]').forEach((b) => {
+        const st = b.dataset.modalSetStage;
+        b.className = `emp-stage-btn ${st === chosenStatus ? `active ${getStageBadgeClass(st)}` : ''}`;
+      });
+    });
+  });
+
+  document.getElementById('saveCandReviewBtn')?.addEventListener('click', () => {
+    cand.status = chosenStatus;
+    cand.interviewSlot = document.getElementById('candInterviewInput').value.trim();
+    cand.note = document.getElementById('candNoteInput').value.trim();
+    syncApplicantToCandidate(cand, { interviewSlot: cand.interviewSlot, note: cand.note });
+    persist();
+    closeModal();
+    renderMain();
+    showToast(`Updated ${cand.name} (${cand.status})`);
+  });
+}
+
+function openEditJobModal(jobId) {
+  const job = state.jobs.find((j) => j.id === jobId);
+  if (!job) return;
+
+  openModal(`
+    <form id="editJobForm">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalTitle">Edit Job Posting</h2>
+          <p>Changes update live on the candidate board immediately.</p>
+        </div>
+        <button type="button" class="icon-btn" id="closeModalBtn" aria-label="Close modal">${icon('x', 18)}</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-field full">
+            <label for="editTitle">Role Title</label>
+            <input type="text" id="editTitle" class="text-input" value="${esc(job.title)}" required />
+          </div>
+          <div class="form-field">
+            <label for="editCategory">Category</label>
+            <select id="editCategory" class="select-input" style="width:100%;">
+              ${CATEGORIES.filter((c) => c !== 'All').map((c) => `<option value="${esc(c)}" ${job.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="editLocation">Location</label>
+            <input type="text" id="editLocation" class="text-input" value="${esc(job.location)}" required />
+          </div>
+          <div class="form-field">
+            <label for="editWorkMode">Work Mode</label>
+            <select id="editWorkMode" class="select-input" style="width:100%;">
+              ${WORK_MODES.filter((m) => m !== 'All').map((m) => `<option value="${esc(m)}" ${job.workMode === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="editExperience">Experience Level</label>
+            <select id="editExperience" class="select-input" style="width:100%;">
+              ${EXPERIENCE_LEVELS.filter((e) => e !== 'All').map((e) => `<option value="${esc(e)}" ${job.experience === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="editSalMin">Min Salary ($k)</label>
+            <input type="number" id="editSalMin" class="text-input" value="${job.salaryMin}" required />
+          </div>
+          <div class="form-field">
+            <label for="editSalMax">Max Salary ($k)</label>
+            <input type="number" id="editSalMax" class="text-input" value="${job.salaryMax}" required />
+          </div>
+          <div class="form-field full">
+            <label for="editSkills">Skills (comma-separated)</label>
+            <input type="text" id="editSkills" class="text-input" value="${esc((job.skills || []).join(', '))}" required />
+          </div>
+          <div class="form-field full">
+            <label for="editSummary">Role Summary</label>
+            <textarea id="editSummary" class="textarea-input" required>${esc(job.summary)}</textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="cancelModalBtn">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+      </div>
+    </form>
+  `);
+
+  document.getElementById('closeModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('cancelModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('editJobForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const min = Number(document.getElementById('editSalMin').value);
+    const max = Math.max(min + 10, Number(document.getElementById('editSalMax').value));
+    job.title = document.getElementById('editTitle').value.trim();
+    job.category = document.getElementById('editCategory').value;
+    job.location = document.getElementById('editLocation').value.trim();
+    job.workMode = document.getElementById('editWorkMode').value;
+    job.experience = document.getElementById('editExperience').value;
+    job.salaryMin = min;
+    job.salaryMax = max;
+    job.salaryLabel = `$${min}k – $${max}k`;
+    job.skills = document.getElementById('editSkills').value.split(',').map((s) => s.trim()).filter(Boolean);
+    job.summary = document.getElementById('editSummary').value.trim();
+    persist();
+    closeModal();
+    renderMain();
+    showToast(`Updated "${job.title}"`);
+  });
+}
+
+function renderRecruiterView() {
+  const openJobsCount = state.jobs.filter((j) => !j.paused).length;
+  const pausedJobsCount = state.jobs.filter((j) => j.paused).length;
+  const totalApplicants = state.recruiterApplicants.length;
+  const countByStage = (st) => state.recruiterApplicants.filter((a) => a.status === st).length;
+  const appliedCount = countByStage('Applied');
+  const shortlistedCount = countByStage('Shortlisted');
+  const selectedCount = countByStage('Selected');
+  const rejectedCount = countByStage('Rejected');
+  const pct = (n) => (totalApplicants > 0 ? Math.round((n / totalApplicants) * 100) : 0);
+
+  const candQuery = ui.empCandSearch.trim().toLowerCase();
+  const filteredApplicants = state.recruiterApplicants.filter((a) => {
+    if (ui.recruiterStageFilter !== 'All' && a.status !== ui.recruiterStageFilter) return false;
+    if (ui.empJobFilter !== 'All' && a.jobId !== ui.empJobFilter) return false;
+    if (candQuery) {
+      const hay = `${a.name} ${a.role} ${a.location} ${a.email || ''} ${(a.skills || []).join(' ')}`.toLowerCase();
+      if (!hay.includes(candQuery)) return false;
+    }
+    return true;
+  });
+
+  const jobQuery = ui.empJobSearch.trim().toLowerCase();
+  const filteredJobs = state.jobs.filter((job) => {
+    if (!jobQuery) return true;
+    const co = getCompany(job.companyId);
+    return `${job.title} ${co.name} ${job.category} ${job.location} ${job.workMode}`.toLowerCase().includes(jobQuery);
+  });
+
+  const employerLabel = state.authUser?.companyName || 'JOBORA Hiring Hub';
 
   return `
     <div class="page-header">
       <div class="container page-header-inner">
         <div>
-          <div class="page-eyebrow">Employer Workspace</div>
-          <h1>Recruiter Studio</h1>
-          <p>Publish new roles, track hiring velocity, and move top candidates through your pipeline.</p>
+          <div class="page-eyebrow">${icon('building', 12)} ${esc(employerLabel)}</div>
+          <h1>Employer Dashboard</h1>
+          <p>Publish roles, edit active postings, and manage candidates across your hiring funnel.</p>
         </div>
-        <button type="button" class="btn btn-primary" id="openPostJobBtn">
-          ${icon('plus', 17)} Post a New Job
-        </button>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline" data-nav="search">
+            ${icon('search', 16)} Browse Board
+          </button>
+          <button type="button" class="btn btn-primary" id="openPostJobBtn">
+            ${icon('plus', 17)} Post a New Job
+          </button>
+        </div>
       </div>
     </div>
 
     <section class="container">
-      <div class="kpi-grid">
-        <div class="kpi-card">
-          <div class="kpi-top">
-            <span class="kpi-icon">${icon('briefcase', 19)}</span>
-            <span class="kpi-trend">Live</span>
+      <!-- Employer KPI Strip -->
+      <div class="dash-kpi-grid" style="margin-bottom:20px;">
+        <div class="dash-kpi-card" style="cursor:default;">
+          <span class="dash-kpi-icon blue">${icon('briefcase', 19)}</span>
+          <div class="dash-kpi-copy">
+            <strong>${openJobsCount}</strong>
+            <span>Active Postings${pausedJobsCount ? ` (${pausedJobsCount} paused)` : ''}</span>
           </div>
-          <div class="kpi-value">${activeJobs}</div>
-          <div class="kpi-label">Active Job Postings</div>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-top">
-            <span class="kpi-icon">${icon('users', 19)}</span>
-            <span class="kpi-trend">+18%</span>
+        <button type="button" class="dash-kpi-card" data-recruiter-stage="All">
+          <span class="dash-kpi-icon sky">${icon('users', 19)}</span>
+          <div class="dash-kpi-copy">
+            <strong>${totalApplicants}</strong>
+            <span>Total Applicants</span>
           </div>
-          <div class="kpi-value">${totalApplicants}</div>
-          <div class="kpi-label">Applicants in Pipeline</div>
+        </button>
+        <button type="button" class="dash-kpi-card" data-recruiter-stage="Shortlisted">
+          <span class="dash-kpi-icon amber-kpi">${icon('sparkles', 19)}</span>
+          <div class="dash-kpi-copy">
+            <strong>${shortlistedCount}</strong>
+            <span>Shortlisted</span>
+          </div>
+        </button>
+        <button type="button" class="dash-kpi-card" data-recruiter-stage="Selected">
+          <span class="dash-kpi-icon emerald">${icon('award', 19)}</span>
+          <div class="dash-kpi-copy">
+            <strong>${selectedCount}</strong>
+            <span>Selected</span>
+          </div>
+        </button>
+      </div>
+
+      <!-- Visual Hiring Funnel Distribution -->
+      <div class="panel-card emp-funnel-card">
+        <div class="emp-funnel-head">
+          <strong>Hiring Funnel Overview</strong>
+          <span>${totalApplicants} total candidates in pipeline</span>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-top">
-            <span class="kpi-icon">${icon('calendar', 19)}</span>
-            <span class="kpi-trend">This week</span>
-          </div>
-          <div class="kpi-value">${interviews}</div>
-          <div class="kpi-label">Interviews Scheduled</div>
+        <div class="emp-funnel-bar" aria-label="Applicant stage distribution">
+          <span class="seg-applied" style="width:${pct(appliedCount)}%" title="Applied: ${appliedCount}"></span>
+          <span class="seg-shortlisted" style="width:${pct(shortlistedCount)}%" title="Shortlisted: ${shortlistedCount}"></span>
+          <span class="seg-selected" style="width:${pct(selectedCount)}%" title="Selected: ${selectedCount}"></span>
+          <span class="seg-rejected" style="width:${pct(rejectedCount)}%" title="Rejected: ${rejectedCount}"></span>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-top">
-            <span class="kpi-icon">${icon('award', 19)}</span>
-            <span class="kpi-trend">Active</span>
-          </div>
-          <div class="kpi-value">${offers}</div>
-          <div class="kpi-label">Candidates Selected</div>
+        <div class="emp-funnel-legend">
+          <span><i class="dot-applied"></i>Applied: <strong>${appliedCount}</strong> (${pct(appliedCount)}%)</span>
+          <span><i class="dot-shortlisted"></i>Shortlisted: <strong>${shortlistedCount}</strong> (${pct(shortlistedCount)}%)</span>
+          <span><i class="dot-selected"></i>Selected: <strong>${selectedCount}</strong> (${pct(selectedCount)}%)</span>
+          <span><i class="dot-rejected"></i>Rejected: <strong>${rejectedCount}</strong> (${pct(rejectedCount)}%)</span>
         </div>
       </div>
 
-      <div class="panel-card">
+      <!-- Applicant Management Panel -->
+      <div class="panel-card" id="empApplicantsPanel">
         <div class="panel-header">
-          <h2>Candidate Pipeline</h2>
+          <div>
+            <h2>Applicant Management (${filteredApplicants.length})</h2>
+            <p class="cand-sub" style="margin-top:2px;">Search candidates, filter by job posting, review profiles, and update statuses.</p>
+          </div>
           <div class="tabs-bar" style="margin-bottom:0;">
             ${['All', ...RECRUITER_STAGES]
               .map(
                 (stage) => `
                   <button type="button" class="tab-btn ${ui.recruiterStageFilter === stage ? 'active' : ''}" style="padding:6px 12px;font-size:12.5px;" data-recruiter-stage="${esc(stage)}">
-                    ${esc(stage)}
+                    ${esc(stage)} <span class="tab-count">${stage === 'All' ? totalApplicants : countByStage(stage)}</span>
                   </button>
                 `
               )
               .join('')}
           </div>
         </div>
+
+        <div class="emp-filter-strip">
+          <div class="saved-search-wrap" style="max-width:320px;">
+            ${icon('search', 15)}
+            <input type="text" id="empCandSearch" placeholder="Search candidate, skill, or city…" value="${esc(ui.empCandSearch)}" autocomplete="off" />
+          </div>
+          <select id="empJobFilterSel" class="select-input" aria-label="Filter applicants by job">
+            <option value="All">All job postings</option>
+            ${state.jobs.map((j) => `<option value="${esc(j.id)}" ${ui.empJobFilter === j.id ? 'selected' : ''}>${esc(j.title)}</option>`).join('')}
+          </select>
+          ${ui.empJobFilter !== 'All' || ui.empCandSearch ? `<button type="button" class="link-btn" id="empClearCandFilterBtn">Reset</button>` : ''}
+        </div>
+
         <div class="table-wrap">
           <table class="data-table">
             <thead>
               <tr>
                 <th>Candidate</th>
-                <th>Role</th>
+                <th>Applied Role</th>
                 <th>Match</th>
                 <th>Experience</th>
-                <th>Stage</th>
+                <th>Status</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -1549,7 +1812,7 @@ function renderRecruiterView() {
                         (cand) => `
                           <tr>
                             <td>
-                              <div class="cand-cell">
+                              <div class="cand-cell" style="cursor:pointer;" data-review-cand="${esc(cand.id)}">
                                 <span class="avatar-circle soft">${esc(cand.initials)}</span>
                                 <div>
                                   <strong>${esc(cand.name)}</strong>
@@ -1568,21 +1831,34 @@ function renderRecruiterView() {
                                 ${RECRUITER_STAGES.map((st) => `<option value="${esc(st)}" ${cand.status === st ? 'selected' : ''}>${esc(st)}</option>`).join('')}
                               </select>
                             </td>
+                            <td>
+                              <button type="button" class="btn btn-sm btn-secondary" data-review-cand="${esc(cand.id)}">Review</button>
+                            </td>
                           </tr>
                         `
                       )
                       .join('')
-                  : `<tr><td colspan="5" style="text-align:center;color:#64748B;padding:30px;">No candidates in the "${esc(ui.recruiterStageFilter)}" stage.</td></tr>`
+                  : `<tr><td colspan="6" style="text-align:center;color:#64748B;padding:32px;">No applicants match your current filter.</td></tr>`
               }
             </tbody>
           </table>
         </div>
       </div>
 
+      <!-- Job Postings Management Panel -->
       <div class="panel-card">
         <div class="panel-header">
-          <h2>Manage Active Postings (${state.jobs.length})</h2>
-          <button type="button" class="btn btn-sm btn-secondary" id="openPostJobBtnSecondary">${icon('plus', 14)} Add Role</button>
+          <div>
+            <h2>Manage Job Postings (${filteredJobs.length})</h2>
+            <p class="cand-sub" style="margin-top:2px;">Edit, pause/reopen, preview, or delete published job listings.</p>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div class="saved-search-wrap" style="padding:6px 11px;min-width:200px;">
+              ${icon('search', 14)}
+              <input type="text" id="empJobSearch" placeholder="Search postings…" value="${esc(ui.empJobSearch)}" autocomplete="off" />
+            </div>
+            <button type="button" class="btn btn-sm btn-primary" id="openPostJobBtnSecondary">${icon('plus', 14)} Post Role</button>
+          </div>
         </div>
         <div class="table-wrap">
           <table class="data-table">
@@ -1590,26 +1866,34 @@ function renderRecruiterView() {
               <tr>
                 <th>Role Title</th>
                 <th>Company</th>
-                <th>Compensation</th>
-                <th>Mode</th>
+                <th>Salary</th>
+                <th>Status</th>
                 <th>Applicants</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              ${state.jobs
-                .slice(0, 10)
+              ${filteredJobs
                 .map((job) => {
                   const company = getCompany(job.companyId);
+                  const pipelineCount = state.recruiterApplicants.filter((a) => a.jobId === job.id).length;
                   return `
-                    <tr>
-                      <td><strong>${esc(job.title)}</strong><div class="cand-sub">${esc(job.category)} &bull; ${esc(job.experience)}</div></td>
+                    <tr class="${job.paused ? 'job-row-paused' : ''}">
+                      <td><strong>${esc(job.title)}</strong><div class="cand-sub">${esc(job.category)} &bull; ${esc(job.workMode)} &bull; ${esc(job.experience)}</div></td>
                       <td>${esc(company.name)}</td>
                       <td>${esc(job.salaryLabel)}</td>
-                      <td><span class="pill blue">${esc(job.workMode)}</span></td>
-                      <td>${job.applicantsCount}</td>
                       <td>
-                        <div style="display:flex;gap:6px;">
+                        <span class="pill ${job.paused ? 'amber' : 'emerald'}">${job.paused ? 'Paused' : 'Open'}</span>
+                      </td>
+                      <td>
+                        <button type="button" class="link-btn" data-filter-emp-job="${esc(job.id)}" style="padding:0;">
+                          ${job.applicantsCount} total${pipelineCount > 0 ? ` (${pipelineCount} active)` : ''}
+                        </button>
+                      </td>
+                      <td>
+                        <div style="display:flex;gap:5px;flex-wrap:nowrap;">
+                          <button type="button" class="btn btn-sm btn-outline" data-edit-job="${esc(job.id)}" title="Edit posting" aria-label="Edit ${esc(job.title)}">${icon('edit', 14)}</button>
+                          <button type="button" class="btn btn-sm btn-outline" data-toggle-job-pause="${esc(job.id)}" title="${job.paused ? 'Reopen posting' : 'Pause posting'}" aria-label="${job.paused ? 'Reopen' : 'Pause'} ${esc(job.title)}">${icon(job.paused ? 'play' : 'pause', 14)}</button>
                           <button type="button" class="btn btn-sm btn-outline" data-open-job="${esc(job.id)}">Preview</button>
                           <button type="button" class="btn btn-sm btn-danger-ghost" data-delete-job="${esc(job.id)}" aria-label="Remove ${esc(job.title)}">${icon('trash', 15)}</button>
                         </div>
@@ -3563,9 +3847,56 @@ function attachViewListeners() {
     renderMain();
   });
 
-  // Recruiter Studio
+  // Recruiter Studio / Employer Dashboard
   document.getElementById('openPostJobBtn')?.addEventListener('click', openPostJobModal);
   document.getElementById('openPostJobBtnSecondary')?.addEventListener('click', openPostJobModal);
+
+  const empCandSearch = document.getElementById('empCandSearch');
+  if (empCandSearch) {
+    let t;
+    empCandSearch.addEventListener('input', (e) => {
+      ui.empCandSearch = e.target.value;
+      clearTimeout(t);
+      t = setTimeout(() => {
+        const caret = e.target.selectionStart;
+        renderMain();
+        const next = document.getElementById('empCandSearch');
+        if (next) {
+          next.focus();
+          next.setSelectionRange(caret, caret);
+        }
+      }, 220);
+    });
+  }
+
+  const empJobSearch = document.getElementById('empJobSearch');
+  if (empJobSearch) {
+    let t;
+    empJobSearch.addEventListener('input', (e) => {
+      ui.empJobSearch = e.target.value;
+      clearTimeout(t);
+      t = setTimeout(() => {
+        const caret = e.target.selectionStart;
+        renderMain();
+        const next = document.getElementById('empJobSearch');
+        if (next) {
+          next.focus();
+          next.setSelectionRange(caret, caret);
+        }
+      }, 220);
+    });
+  }
+
+  document.getElementById('empJobFilterSel')?.addEventListener('change', (e) => {
+    ui.empJobFilter = e.target.value;
+    renderMain();
+  });
+
+  document.getElementById('empClearCandFilterBtn')?.addEventListener('click', () => {
+    ui.empJobFilter = 'All';
+    ui.empCandSearch = '';
+    renderMain();
+  });
 
   document.querySelectorAll('[data-cand-status]').forEach((sel) => {
     sel.addEventListener('change', (e) => {
@@ -3573,15 +3904,7 @@ function attachViewListeners() {
       const cand = state.recruiterApplicants.find((c) => c.id === candId);
       if (cand) {
         cand.status = e.target.value;
-        // Also mirror status change into candidate Applications tracker if email matches
-        const linkedApp = state.applications.find(
-          (a) => a.jobId === cand.jobId && cand.email?.toLowerCase() === state.profile.email?.toLowerCase()
-        );
-        if (linkedApp) {
-          linkedApp.status = cand.status;
-          linkedApp.updatedDate = new Date().toISOString().slice(0, 10);
-          addNotification(`Application status updated to ${cand.status} for ${cand.role}`, 'info');
-        }
+        syncApplicantToCandidate(cand);
         persist();
         showToast(`${cand.name} moved to ${cand.status}`);
         renderMain();
@@ -3751,6 +4074,45 @@ document.addEventListener('click', (e) => {
     persist();
     renderMain();
     showToast('Application withdrawn');
+    return;
+  }
+
+  // Employer Dashboard: review applicant modal
+  const reviewCandEl = target.closest('[data-review-cand]');
+  if (reviewCandEl) {
+    openApplicantModal(reviewCandEl.dataset.reviewCand);
+    return;
+  }
+
+  // Employer Dashboard: edit job posting
+  const editJobEl = target.closest('[data-edit-job]');
+  if (editJobEl) {
+    e.stopPropagation();
+    openEditJobModal(editJobEl.dataset.editJob);
+    return;
+  }
+
+  // Employer Dashboard: pause / reopen job posting
+  const pauseJobEl = target.closest('[data-toggle-job-pause]');
+  if (pauseJobEl) {
+    e.stopPropagation();
+    const job = state.jobs.find((j) => j.id === pauseJobEl.dataset.toggleJobPause);
+    if (job) {
+      job.paused = !job.paused;
+      persist();
+      renderMain();
+      showToast(job.paused ? `Paused "${job.title}"` : `Reopened "${job.title}"`);
+    }
+    return;
+  }
+
+  // Employer Dashboard: filter applicant table by clicked job
+  const filterEmpJobEl = target.closest('[data-filter-emp-job]');
+  if (filterEmpJobEl) {
+    ui.empJobFilter = filterEmpJobEl.dataset.filterEmpJob;
+    ui.recruiterStageFilter = 'All';
+    renderMain();
+    document.getElementById('empApplicantsPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     return;
   }
 

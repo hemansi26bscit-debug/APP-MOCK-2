@@ -6232,3 +6232,131 @@ kbd {
   border: 1px solid rgba(37, 99, 235, 0.16);
   color: var(--navy-800);
 }
+
+/* ==========================================================================
+   Enhanced Employer Dashboard (Funnel, Filters & Applicant Review)
+   ========================================================================== */
+
+.emp-funnel-card {
+  padding: 20px 22px;
+}
+
+.emp-funnel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.emp-funnel-head strong {
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  color: var(--navy-900);
+}
+
+.emp-funnel-head span {
+  font-size: 12.5px;
+  color: var(--slate-500);
+}
+
+.emp-funnel-bar {
+  display: flex;
+  width: 100%;
+  height: 12px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--slate-100);
+  gap: 2px;
+}
+
+.emp-funnel-bar .seg-applied { background: var(--blue-600); }
+.emp-funnel-bar .seg-shortlisted { background: var(--amber-600); }
+.emp-funnel-bar .seg-selected { background: var(--emerald-600); }
+.emp-funnel-bar .seg-rejected { background: var(--rose-600); }
+
+.emp-funnel-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: var(--slate-600);
+}
+
+.emp-funnel-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.emp-funnel-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.dot-applied { background: var(--blue-600); }
+.dot-shortlisted { background: var(--amber-600); }
+.dot-selected { background: var(--emerald-600); }
+.dot-rejected { background: var(--rose-600); }
+
+.emp-filter-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 22px;
+  background: var(--slate-50);
+  border-bottom: 1px solid var(--slate-100);
+}
+
+.job-row-paused {
+  opacity: 0.68;
+}
+
+.emp-cand-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.emp-stage-btn-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.emp-stage-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1.5px solid var(--slate-200);
+  background: var(--white);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--slate-600);
+  transition: all 0.16s ease;
+}
+
+.emp-stage-btn:hover {
+  border-color: var(--blue-500);
+  color: var(--blue-700);
+}
+
+.emp-stage-btn.active.blue { background: var(--blue-600); border-color: var(--blue-600); color: var(--white); }
+.emp-stage-btn.active.amber { background: var(--amber-600); border-color: var(--amber-600); color: var(--white); }
+.emp-stage-btn.active.emerald { background: var(--emerald-600); border-color: var(--emerald-600); color: var(--white); }
+.emp-stage-btn.active.rose { background: var(--rose-600); border-color: var(--rose-600); color: var(--white); }
+
+@media (max-width: 560px) {
+  .emp-stage-btn-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
