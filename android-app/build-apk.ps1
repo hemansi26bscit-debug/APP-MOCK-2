@@ -24,6 +24,9 @@ New-Item -ItemType Directory -Force -Path $BuildDir, "$BuildDir\compiled-res", "
 
 # 1. Copy latest JOBORA web assets into assets/www/
 Copy-Item -Force (Join-Path $Root "index.html") "$BuildDir\assets\www\index.html"
+if (Test-Path (Join-Path $Root "manifest.json")) {
+  Copy-Item -Force (Join-Path $Root "manifest.json") "$BuildDir\assets\www\manifest.json"
+}
 Copy-Item -Force (Join-Path $Root "css\styles.css") "$BuildDir\assets\www\css\styles.css"
 Copy-Item -Force (Join-Path $Root "js\*.js") "$BuildDir\assets\www\js\"
 if (Test-Path (Join-Path $Root "assets")) {
@@ -41,7 +44,6 @@ Write-Host "[2/6] Linking APK and bundling web assets..."
   -I $AndroidJar `
   --manifest "$AndroidDir\AndroidManifest.xml" `
   -R "$BuildDir\compiled-res\res.zip" `
-  -A "$BuildDir\assets" `
   --java "$BuildDir\gen" `
   --auto-add-overlay `
   -o "$BuildDir\unsigned.apk"
@@ -61,15 +63,27 @@ $ClassFiles = Get-ChildItem -Recurse -Filter "*.class" -Path "$BuildDir\classes"
 & $D8 --lib $AndroidJar --min-api 24 --output "$BuildDir\dex" $ClassFiles
 if ($LASTEXITCODE -ne 0) { throw "d8 failed" }
 
-# Add classes.dex to the root of unsigned.apk using .NET ZipFile
+# Add classes.dex and web assets with POSIX forward-slash paths (required by Android AssetManager)
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $Zip = [System.IO.Compression.ZipFile]::Open("$BuildDir\unsigned.apk", [System.IO.Compression.ZipArchiveMode]::Update)
-$DexEntry = $Zip.CreateEntry("classes.dex")
+$DexEntry = $Zip.CreateEntry("classes.dex", [System.IO.Compression.CompressionLevel]::Optimal)
 $DexStream = $DexEntry.Open()
 $DexBytes = [System.IO.File]::ReadAllBytes("$BuildDir\dex\classes.dex")
 $DexStream.Write($DexBytes, 0, $DexBytes.Length)
 $DexStream.Close()
+
+$AssetsRoot = (Resolve-Path "$BuildDir\assets").Path
+$AssetFiles = Get-ChildItem -Recurse -File -Path $AssetsRoot
+foreach ($File in $AssetFiles) {
+  $RelPath = $File.FullName.Substring($AssetsRoot.Length + 1).Replace('\', '/')
+  $EntryName = "assets/$RelPath"
+  $Entry = $Zip.CreateEntry($EntryName, [System.IO.Compression.CompressionLevel]::Optimal)
+  $Stream = $Entry.Open()
+  $Bytes = [System.IO.File]::ReadAllBytes($File.FullName)
+  $Stream.Write($Bytes, 0, $Bytes.Length)
+  $Stream.Close()
+}
 $Zip.Dispose()
 
 # 6. Align APK with zipalign
