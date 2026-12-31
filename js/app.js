@@ -77,10 +77,39 @@ function loadState() {
         }
       });
     }
+    const mapLegacyStatus = (st) => {
+      if (st === 'New') return 'Applied';
+      if (st === 'In Review' || st === 'Interview') return 'Shortlisted';
+      if (st === 'Offer') return 'Selected';
+      if (st === 'Declined') return 'Rejected';
+      return st;
+    };
+
+    const migratedApps = Array.isArray(saved.applications)
+      ? saved.applications.map((a) => ({ ...a, status: mapLegacyStatus(a.status) }))
+      : defaults.applications;
+    if (Array.isArray(saved.applications)) {
+      const hasAllFour = ['Applied', 'Shortlisted', 'Selected', 'Rejected'].every((st) =>
+        migratedApps.some((a) => a.status === st)
+      );
+      if (!hasAllFour) {
+        const existingAppIds = new Set(migratedApps.map((a) => a.jobId));
+        INITIAL_APPLICATIONS.forEach((seed) => {
+          if (!existingAppIds.has(seed.jobId)) migratedApps.push(structuredClone(seed));
+        });
+      }
+    }
+
+    const migratedRecApplicants = Array.isArray(saved.recruiterApplicants)
+      ? saved.recruiterApplicants.map((c) => ({ ...c, status: mapLegacyStatus(c.status) }))
+      : defaults.recruiterApplicants;
+
     return {
       ...defaults,
       ...saved,
       jobs: mergedJobs,
+      applications: migratedApps,
+      recruiterApplicants: migratedRecApplicants,
       profile: {
         ...defaults.profile,
         ...(saved.profile || {}),
@@ -531,7 +560,7 @@ function renderDiscoverView() {
   const firstName = (state.profile.name || 'Candidate').trim().split(/\s+/)[0];
   const completeness = getProfileCompleteness();
   const strongMatchesCount = state.jobs.filter((j) => computeMatch(j) >= 80).length;
-  const interviewApps = state.applications.filter((a) => a.status === 'Interview');
+  const interviewApps = state.applications.filter((a) => a.status === 'Shortlisted');
   const nextInterview = interviewApps.find((a) => a.interviewSlot) || null;
   const nextInterviewJob = nextInterview ? state.jobs.find((j) => j.id === nextInterview.jobId) : null;
   const nextInterviewCo = nextInterviewJob ? getCompany(nextInterviewJob.companyId) : null;
@@ -1173,16 +1202,27 @@ function renderSavedView() {
 
 function getStageBadgeClass(status) {
   switch (status) {
-    case 'Offer': return 'emerald';
-    case 'Interview': return 'indigo';
-    case 'In Review': return 'amber';
-    case 'Declined': return 'rose';
+    case 'Selected': return 'emerald';
+    case 'Shortlisted': return 'amber';
+    case 'Rejected': return 'rose';
+    case 'Applied':
     default: return 'blue';
+  }
+}
+
+function getStageBadgeIcon(status) {
+  switch (status) {
+    case 'Selected': return 'checkCircle';
+    case 'Shortlisted': return 'sparkles';
+    case 'Rejected': return 'x';
+    case 'Applied':
+    default: return 'send';
   }
 }
 
 function renderApplicationsView() {
   const stageTabs = ['All', ...APPLICATION_STAGES];
+  const countStage = (st) => state.applications.filter((a) => a.status === st).length;
   const filtered = state.applications.filter(
     (app) => ui.appStageFilter === 'All' || app.status === ui.appStageFilter
   );
@@ -1193,7 +1233,7 @@ function renderApplicationsView() {
         <div>
           <div class="page-eyebrow">Career Pipeline</div>
           <h1>My Applications</h1>
-          <p>Track every step from application submission to interview and final offer.</p>
+          <p>Track live hiring decisions across Applied, Shortlisted, Selected, and Rejected statuses.</p>
         </div>
         <button type="button" class="btn btn-primary" data-nav="discover">
           ${icon('plus', 16)} Apply to New Role
@@ -1202,12 +1242,45 @@ function renderApplicationsView() {
     </div>
 
     <section class="container">
+      <!-- 4 Live Status Summary KPIs -->
+      <div class="dash-kpi-grid" style="margin-bottom:22px;">
+        <button type="button" class="dash-kpi-card status-kpi-card ${ui.appStageFilter === 'Applied' ? 'active-blue' : ''}" data-app-stage="Applied">
+          <span class="dash-kpi-icon blue">${icon('send', 18)}</span>
+          <div class="dash-kpi-copy">
+            <strong>${countStage('Applied')}</strong>
+            <span>Applied</span>
+          </div>
+        </button>
+
+        <button type="button" class="dash-kpi-card status-kpi-card ${ui.appStageFilter === 'Shortlisted' ? 'active-amber' : ''}" data-app-stage="Shortlisted">
+          <span class="dash-kpi-icon amber-kpi">${icon('sparkles', 18)}</span>
+          <div class="dash-kpi-copy">
+            <strong>${countStage('Shortlisted')}</strong>
+            <span>Shortlisted</span>
+          </div>
+        </button>
+
+        <button type="button" class="dash-kpi-card status-kpi-card ${ui.appStageFilter === 'Selected' ? 'active-emerald' : ''}" data-app-stage="Selected">
+          <span class="dash-kpi-icon emerald">${icon('checkCircle', 18)}</span>
+          <div class="dash-kpi-copy">
+            <strong>${countStage('Selected')}</strong>
+            <span>Selected</span>
+          </div>
+        </button>
+
+        <button type="button" class="dash-kpi-card status-kpi-card ${ui.appStageFilter === 'Rejected' ? 'active-rose' : ''}" data-app-stage="Rejected">
+          <span class="dash-kpi-icon rose-kpi">${icon('x', 18)}</span>
+          <div class="dash-kpi-copy">
+            <strong>${countStage('Rejected')}</strong>
+            <span>Rejected</span>
+          </div>
+        </button>
+      </div>
+
       <div class="tabs-bar">
         ${stageTabs
           .map((stage) => {
-            const count = stage === 'All'
-              ? state.applications.length
-              : state.applications.filter((a) => a.status === stage).length;
+            const count = stage === 'All' ? state.applications.length : countStage(stage);
             return `
               <button type="button" class="tab-btn ${ui.appStageFilter === stage ? 'active' : ''}" data-app-stage="${esc(stage)}">
                 <span>${esc(stage)}</span>
@@ -1226,10 +1299,15 @@ function renderApplicationsView() {
                   const job = state.jobs.find((j) => j.id === app.jobId);
                   if (!job) return '';
                   const company = getCompany(job.companyId);
-                  const currentIdx = APPLICATION_STAGES.indexOf(app.status);
+                  const isRejected = app.status === 'Rejected';
+                  const isSelected = app.status === 'Selected';
+                  const steps = isRejected
+                    ? ['Applied', 'Shortlisted', 'Rejected']
+                    : ['Applied', 'Shortlisted', 'Selected'];
+                  const currentIdx = steps.indexOf(app.status);
 
                   return `
-                    <article class="app-card">
+                    <article class="app-card app-status-${esc(app.status.toLowerCase())}">
                       <div class="app-card-top">
                         <div class="job-identity" style="cursor:pointer" data-open-job="${esc(job.id)}">
                           <div class="company-logo" style="background:${company.gradient}">${esc(company.initials)}</div>
@@ -1244,41 +1322,78 @@ function renderApplicationsView() {
                             </div>
                           </div>
                         </div>
-                        <span class="pill ${getStageBadgeClass(app.status)}">${esc(app.status)}</span>
+                        <span class="pill status-pill-lg ${getStageBadgeClass(app.status)}">
+                          ${icon(getStageBadgeIcon(app.status), 13)} ${esc(app.status)}
+                        </span>
                       </div>
 
-                      <div class="stepper" aria-label="Application progress">
-                        ${APPLICATION_STAGES.map((stage, idx) => {
-                          const cls = idx < currentIdx ? 'done' : idx === currentIdx ? 'current' : '';
-                          return `
-                            <div class="step ${cls}">
-                              <div class="step-circle">${idx < currentIdx ? icon('check', 13) : idx + 1}</div>
-                              <span class="step-label">${esc(stage)}</span>
-                            </div>
-                          `;
-                        }).join('')}
+                      <div class="stepper stepper-3" aria-label="Application progress">
+                        ${steps
+                          .map((stage, idx) => {
+                            let cls = '';
+                            let glyph = idx + 1;
+                            if (stage === 'Rejected') {
+                              cls = 'rejected';
+                              glyph = icon('x', 13);
+                            } else if (isSelected || idx < currentIdx) {
+                              cls = 'done';
+                              glyph = icon('check', 13);
+                            } else if (idx === currentIdx) {
+                              cls = 'current';
+                            }
+                            return `
+                              <div class="step ${cls}">
+                                <div class="step-circle">${glyph}</div>
+                                <span class="step-label">${esc(stage)}</span>
+                              </div>
+                            `;
+                          })
+                          .join('')}
                       </div>
 
                       ${
-                        app.interviewSlot
+                        isSelected
                           ? `
-                            <div class="interview-banner">
-                              <strong>${icon('calendar', 15)} Upcoming Interview</strong>
-                              <span>${esc(app.interviewSlot)}</span>
+                            <div class="status-callout selected">
+                              <strong>${icon('award', 16)} Selected — Congratulations!</strong>
+                              <span>${esc(app.note || 'You have been selected for this role. Check your email for offer details.')}</span>
                             </div>
                           `
-                          : ''
+                          : isRejected
+                            ? `
+                              <div class="status-callout rejected">
+                                <strong>${icon('x', 15)} Application Closed — Rejected</strong>
+                                <span>${esc(app.note || 'Thank you for applying. Keep exploring matching roles on JOBORA.')}</span>
+                              </div>
+                            `
+                            : app.interviewSlot
+                              ? `
+                                <div class="interview-banner">
+                                  <strong>${icon('calendar', 15)} Shortlisted • Upcoming Interview</strong>
+                                  <span>${esc(app.interviewSlot)}</span>
+                                </div>
+                              `
+                              : app.note
+                                ? `
+                                  <div class="status-callout info">
+                                    <strong>${icon('fileText', 14)} Latest Update</strong>
+                                    <span>${esc(app.note)}</span>
+                                  </div>
+                                `
+                                : ''
                       }
 
                       <div class="app-card-actions">
                         <div>
                           <span>Applied ${esc(app.appliedDate)}</span>
                           <span class="dot-sep"> &bull; </span>
+                          <span>Updated ${esc(app.updatedDate || app.appliedDate)}</span>
+                          <span class="dot-sep"> &bull; </span>
                           <span>Resume: <strong>${esc(app.resumeName || state.profile.resumeName)}</strong></span>
                         </div>
                         <div style="display:flex;gap:8px;">
                           <button type="button" class="btn btn-sm btn-outline" data-open-job="${esc(job.id)}">View Role</button>
-                          <button type="button" class="btn btn-sm btn-danger-ghost" data-withdraw-app="${esc(app.id)}">Withdraw</button>
+                          ${!isRejected && !isSelected ? `<button type="button" class="btn btn-sm btn-danger-ghost" data-withdraw-app="${esc(app.id)}">Withdraw</button>` : ''}
                         </div>
                       </div>
                     </article>
@@ -1288,7 +1403,7 @@ function renderApplicationsView() {
             : `
               <div class="empty-state">
                 <div class="empty-icon">${icon('briefcase', 26)}</div>
-                <h3>No applications in this stage</h3>
+                <h3>No ${esc(ui.appStageFilter === 'All' ? '' : ui.appStageFilter.toLowerCase() + ' ')}applications yet</h3>
                 <p>Explore curated opportunities and apply in seconds with your JOBORA profile.</p>
                 <button type="button" class="btn btn-primary" data-nav="discover">Find Jobs</button>
               </div>
@@ -1343,8 +1458,8 @@ function renderCompaniesView() {
 function renderRecruiterView() {
   const activeJobs = state.jobs.length;
   const totalApplicants = state.recruiterApplicants.length;
-  const interviews = state.recruiterApplicants.filter((a) => a.status === 'Interview').length;
-  const offers = state.recruiterApplicants.filter((a) => a.status === 'Offer').length;
+  const interviews = state.recruiterApplicants.filter((a) => a.status === 'Shortlisted').length;
+  const offers = state.recruiterApplicants.filter((a) => a.status === 'Selected').length;
 
   const filteredApplicants = state.recruiterApplicants.filter(
     (a) => ui.recruiterStageFilter === 'All' || a.status === ui.recruiterStageFilter
@@ -1396,7 +1511,7 @@ function renderRecruiterView() {
             <span class="kpi-trend">Active</span>
           </div>
           <div class="kpi-value">${offers}</div>
-          <div class="kpi-label">Offers Extended</div>
+          <div class="kpi-label">Candidates Selected</div>
         </div>
       </div>
 
@@ -3039,7 +3154,7 @@ function openApplyModal(jobId) {
       location: state.profile.location,
       experience: state.profile.experience,
       match: computeMatch(job),
-      status: 'New',
+      status: 'Applied',
       appliedAgo: 'Just now',
       skills: state.profile.skills.slice(0, 3),
       email: applicantEmail,
@@ -3381,7 +3496,7 @@ function attachViewListeners() {
   document.getElementById('kpiMatchesBtn')?.addEventListener('click', scrollToAllMatches);
   document.getElementById('seeAllMatchesBtn')?.addEventListener('click', scrollToAllMatches);
   document.getElementById('kpiInterviewsBtn')?.addEventListener('click', () => {
-    ui.appStageFilter = 'Interview';
+    ui.appStageFilter = 'Shortlisted';
     navigate('applications');
   });
 
@@ -3458,6 +3573,15 @@ function attachViewListeners() {
       const cand = state.recruiterApplicants.find((c) => c.id === candId);
       if (cand) {
         cand.status = e.target.value;
+        // Also mirror status change into candidate Applications tracker if email matches
+        const linkedApp = state.applications.find(
+          (a) => a.jobId === cand.jobId && cand.email?.toLowerCase() === state.profile.email?.toLowerCase()
+        );
+        if (linkedApp) {
+          linkedApp.status = cand.status;
+          linkedApp.updatedDate = new Date().toISOString().slice(0, 10);
+          addNotification(`Application status updated to ${cand.status} for ${cand.role}`, 'info');
+        }
         persist();
         showToast(`${cand.name} moved to ${cand.status}`);
         renderMain();

@@ -6156,3 +6156,79 @@ kbd {
     align-items: stretch;
   }
 }
+
+/* ==========================================================================
+   Enhanced Application Statuses (Applied, Shortlisted, Selected, Rejected)
+   ========================================================================== */
+
+.dash-kpi-icon.amber-kpi { background: var(--amber-50); color: var(--amber-600); }
+.dash-kpi-icon.rose-kpi { background: var(--rose-50); color: var(--rose-600); }
+
+.status-kpi-card.active-blue { border-color: var(--blue-600); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14); }
+.status-kpi-card.active-amber { border-color: var(--amber-600); box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.14); }
+.status-kpi-card.active-emerald { border-color: var(--emerald-600); box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.14); }
+.status-kpi-card.active-rose { border-color: var(--rose-600); box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.14); }
+
+.status-pill-lg {
+  padding: 6px 13px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.app-card.app-status-applied { border-left: 4px solid var(--blue-600); }
+.app-card.app-status-shortlisted { border-left: 4px solid var(--amber-600); }
+.app-card.app-status-selected { border-left: 4px solid var(--emerald-600); }
+.app-card.app-status-rejected { border-left: 4px solid var(--rose-600); }
+
+.stepper.stepper-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.step.rejected::before {
+  background: var(--rose-600);
+}
+
+.step.rejected .step-circle {
+  background: var(--rose-600);
+  color: var(--white);
+  box-shadow: 0 0 0 1px var(--rose-600), 0 0 0 5px rgba(225, 29, 72, 0.14);
+}
+
+.step.rejected .step-label {
+  color: var(--rose-600);
+}
+
+.status-callout {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 16px;
+  padding: 13px 16px;
+  border-radius: var(--radius-md);
+  font-size: 13.5px;
+}
+
+.status-callout strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+}
+
+.status-callout.selected {
+  background: var(--emerald-50);
+  border: 1px solid var(--emerald-200);
+  color: #065F46;
+}
+
+.status-callout.rejected {
+  background: var(--rose-50);
+  border: 1px solid var(--rose-200);
+  color: #9F1239;
+}
+
+.status-callout.info {
+  background: var(--ice-50);
+  border: 1px solid rgba(37, 99, 235, 0.16);
+  color: var(--navy-800);
+}
