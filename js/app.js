@@ -42,6 +42,8 @@ function loadState() {
   const defaults = {
     mode: 'candidate', // 'candidate' | 'recruiter'
     view: 'discover', // 'discover' | 'saved' | 'applications' | 'companies' | 'profile' | 'recruiter'
+    hasEntered: false,
+    authUser: null,
     jobs: structuredClone(INITIAL_JOBS),
     companies: structuredClone(INITIAL_COMPANIES),
     savedIds: ['job-103', 'job-107'],
@@ -88,6 +90,8 @@ function persist() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       mode: state.mode,
       view: state.view,
+      hasEntered: state.hasEntered,
+      authUser: state.authUser,
       jobs: state.jobs,
       companies: state.companies,
       savedIds: state.savedIds,
@@ -1219,7 +1223,8 @@ function openModal(html) {
 function closeModal() {
   document.getElementById('modalOverlay')?.classList.add('hidden');
   document.getElementById('appModal')?.classList.add('hidden');
-  if (!ui.drawerJobId) {
+  const welcomeVisible = !document.getElementById('welcomeScreen')?.classList.contains('hidden');
+  if (!ui.drawerJobId && !welcomeVisible) {
     document.body.classList.remove('no-scroll');
   }
 }
@@ -1874,8 +1879,15 @@ function dismissSplash() {
   const bar = document.getElementById('splashBar');
   if (bar) bar.style.width = '100%';
 
+  // Ensure welcome screen sits cleanly beneath splash before fade-out
+  if (!state.hasEntered) {
+    showWelcomeScreen(false);
+  }
+
   splash.classList.add('is-leaving');
-  document.body.classList.remove('no-scroll');
+  if (state.hasEntered) {
+    document.body.classList.remove('no-scroll');
+  }
 
   const hideTimer = setTimeout(() => {
     splash.classList.add('is-hidden');
@@ -1938,6 +1950,284 @@ function playSplashScreen() {
   splashTimers.push(setTimeout(dismissSplash, 2600));
 }
 
+// ============================================================================
+// Welcome Screen & Auth Modals (Log In / Sign Up / Get Started)
+// ============================================================================
+
+function populateWelcomeAssets() {
+  const welcomeLogo = document.getElementById('welcomeLogo');
+  const arrowHost = document.getElementById('welcomeArrowIcon');
+  const loginIconHost = document.getElementById('welcomeLoginIcon');
+  const signupIconHost = document.getElementById('welcomeSignupIcon');
+  if (welcomeLogo) welcomeLogo.innerHTML = brandLogoSvg(36);
+  if (arrowHost) arrowHost.innerHTML = icon('arrowRight', 18);
+  if (loginIconHost) loginIconHost.innerHTML = icon('logIn', 17);
+  if (signupIconHost) signupIconHost.innerHTML = icon('userPlus', 17);
+}
+
+function showWelcomeScreen(scrollReset = true) {
+  populateWelcomeAssets();
+  const welcome = document.getElementById('welcomeScreen');
+  if (!welcome) return;
+  welcome.classList.remove('hidden', 'is-leaving');
+  if (scrollReset) welcome.scrollTop = 0;
+  document.body.classList.add('no-scroll');
+}
+
+function enterApp(toastMessage = null) {
+  state.hasEntered = true;
+  persist();
+  renderMain();
+
+  const welcome = document.getElementById('welcomeScreen');
+  if (welcome && !welcome.classList.contains('hidden')) {
+    welcome.classList.add('is-leaving');
+    setTimeout(() => {
+      welcome.classList.add('hidden');
+      welcome.classList.remove('is-leaving');
+      document.body.classList.remove('no-scroll');
+    }, 430);
+  } else {
+    document.body.classList.remove('no-scroll');
+  }
+
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (toastMessage) showToast(toastMessage);
+}
+
+function openLoginModal() {
+  const prefillEmail = state.authUser?.email || '';
+  openModal(`
+    <form id="loginForm" novalidate>
+      <div class="modal-header">
+        <div>
+          <h2 id="modalTitle">Welcome back</h2>
+          <p>Log in to continue your JOBORA journey.</p>
+        </div>
+        <button type="button" class="icon-btn" id="closeModalBtn" aria-label="Close modal">${icon('x', 18)}</button>
+      </div>
+      <div class="modal-body">
+        <div id="loginError" class="auth-error hidden" role="alert"></div>
+
+        <div class="form-field" style="margin-bottom:14px;">
+          <label for="loginEmail">Email Address</label>
+          <div class="input-icon-wrap">
+            <span class="input-lead-icon">${icon('mail', 16)}</span>
+            <input type="email" id="loginEmail" class="text-input" placeholder="you@example.com" value="${esc(prefillEmail)}" autocomplete="email" required />
+          </div>
+        </div>
+
+        <div class="form-field" style="margin-bottom:14px;">
+          <label for="loginPassword">Password</label>
+          <div class="input-icon-wrap has-trail">
+            <span class="input-lead-icon">${icon('lock', 16)}</span>
+            <input type="password" id="loginPassword" class="text-input" placeholder="Enter your password" autocomplete="current-password" required />
+            <button type="button" class="input-trail-btn" data-toggle-pw="loginPassword" aria-label="Toggle password visibility">${icon('eye', 16)}</button>
+          </div>
+        </div>
+
+        <div class="auth-meta-row">
+          <label class="checkbox-label">
+            <input type="checkbox" id="loginRemember" checked />
+            <span>Remember me</span>
+          </label>
+          <button type="button" class="link-btn" id="forgotPwBtn">Forgot password?</button>
+        </div>
+
+        <p class="auth-switch-note">
+          New to JOBORA? <button type="button" class="link-btn" id="switchToSignupBtn">Create an account</button>
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="cancelModalBtn">Cancel</button>
+        <button type="submit" class="btn btn-primary">${icon('logIn', 16)} Log In</button>
+      </div>
+    </form>
+  `);
+
+  document.getElementById('closeModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('cancelModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('switchToSignupBtn')?.addEventListener('click', openSignupModal);
+  document.getElementById('forgotPwBtn')?.addEventListener('click', () => {
+    showToast('Password reset link sent (demo mode)');
+  });
+
+  document.querySelector('[data-toggle-pw="loginPassword"]')?.addEventListener('click', (e) => {
+    const input = document.getElementById('loginPassword');
+    if (!input) return;
+    const isHidden = input.type === 'password';
+    input.type = isHidden ? 'text' : 'password';
+    e.currentTarget.innerHTML = icon(isHidden ? 'eyeOff' : 'eye', 16);
+  });
+
+  document.getElementById('loginForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const email = document.getElementById('loginEmail').value.trim();
+    const password = document.getElementById('loginPassword').value;
+    const errBox = document.getElementById('loginError');
+
+    if (!email || !email.includes('@')) {
+      errBox.textContent = 'Please enter a valid email address.';
+      errBox.classList.remove('hidden');
+      return;
+    }
+    if (!password || password.length < 4) {
+      errBox.textContent = 'Please enter your password (minimum 4 characters).';
+      errBox.classList.remove('hidden');
+      return;
+    }
+
+    const displayName =
+      state.authUser && state.authUser.email.toLowerCase() === email.toLowerCase()
+        ? state.authUser.name
+        : email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+    const activeRole =
+      state.authUser && state.authUser.email.toLowerCase() === email.toLowerCase()
+        ? state.authUser.role
+        : state.mode;
+
+    state.authUser = { name: displayName, email, role: activeRole };
+    state.profile = {
+      ...state.profile,
+      name: displayName,
+      initials: getInitials(displayName),
+      email,
+    };
+    state.mode = activeRole;
+    state.view = activeRole === 'recruiter' ? 'recruiter' : 'discover';
+
+    closeModal();
+    enterApp(`Welcome back, ${displayName}!`);
+  });
+}
+
+function openSignupModal() {
+  let selectedRole = state.mode === 'recruiter' ? 'recruiter' : 'candidate';
+
+  openModal(`
+    <form id="signupForm" novalidate>
+      <div class="modal-header">
+        <div>
+          <h2 id="modalTitle">Create your JOBORA account</h2>
+          <p>Start discovering curated roles or hiring top talent today.</p>
+        </div>
+        <button type="button" class="icon-btn" id="closeModalBtn" aria-label="Close modal">${icon('x', 18)}</button>
+      </div>
+      <div class="modal-body">
+        <div class="auth-role-toggle" role="group" aria-label="Choose account type">
+          <button type="button" class="auth-role-option ${selectedRole === 'candidate' ? 'active' : ''}" data-signup-role="candidate">Job Seeker</button>
+          <button type="button" class="auth-role-option ${selectedRole === 'recruiter' ? 'active' : ''}" data-signup-role="recruiter">Recruiter / Employer</button>
+        </div>
+
+        <div id="signupError" class="auth-error hidden" role="alert"></div>
+
+        <div class="form-field" style="margin-bottom:14px;">
+          <label for="signupName">Full Name</label>
+          <div class="input-icon-wrap">
+            <span class="input-lead-icon">${icon('user', 16)}</span>
+            <input type="text" id="signupName" class="text-input" placeholder="Your full name" autocomplete="name" required />
+          </div>
+        </div>
+
+        <div class="form-field" style="margin-bottom:14px;">
+          <label for="signupEmail">Email Address</label>
+          <div class="input-icon-wrap">
+            <span class="input-lead-icon">${icon('mail', 16)}</span>
+            <input type="email" id="signupEmail" class="text-input" placeholder="you@example.com" autocomplete="email" required />
+          </div>
+        </div>
+
+        <div class="form-field" style="margin-bottom:12px;">
+          <label for="signupPassword">Password</label>
+          <div class="input-icon-wrap has-trail">
+            <span class="input-lead-icon">${icon('lock', 16)}</span>
+            <input type="password" id="signupPassword" class="text-input" placeholder="Create a strong password (6+ chars)" autocomplete="new-password" required />
+            <button type="button" class="input-trail-btn" data-toggle-pw="signupPassword" aria-label="Toggle password visibility">${icon('eye', 16)}</button>
+          </div>
+        </div>
+
+        <p class="auth-switch-note">
+          Already have an account? <button type="button" class="link-btn" id="switchToLoginBtn">Log in</button>
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="cancelModalBtn">Cancel</button>
+        <button type="submit" class="btn btn-primary">${icon('userPlus', 16)} Create Account</button>
+      </div>
+    </form>
+  `);
+
+  document.getElementById('closeModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('cancelModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('switchToLoginBtn')?.addEventListener('click', openLoginModal);
+
+  document.querySelectorAll('[data-signup-role]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectedRole = btn.dataset.signupRole;
+      document.querySelectorAll('[data-signup-role]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.signupRole === selectedRole);
+      });
+    });
+  });
+
+  document.querySelector('[data-toggle-pw="signupPassword"]')?.addEventListener('click', (e) => {
+    const input = document.getElementById('signupPassword');
+    if (!input) return;
+    const isHidden = input.type === 'password';
+    input.type = isHidden ? 'text' : 'password';
+    e.currentTarget.innerHTML = icon(isHidden ? 'eyeOff' : 'eye', 16);
+  });
+
+  document.getElementById('signupForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = document.getElementById('signupName').value.trim();
+    const email = document.getElementById('signupEmail').value.trim();
+    const password = document.getElementById('signupPassword').value;
+    const errBox = document.getElementById('signupError');
+
+    if (!name || name.length < 2) {
+      errBox.textContent = 'Please enter your full name.';
+      errBox.classList.remove('hidden');
+      return;
+    }
+    if (!email || !email.includes('@')) {
+      errBox.textContent = 'Please enter a valid email address.';
+      errBox.classList.remove('hidden');
+      return;
+    }
+    if (!password || password.length < 6) {
+      errBox.textContent = 'Password must be at least 6 characters long.';
+      errBox.classList.remove('hidden');
+      return;
+    }
+
+    state.authUser = { name, email, role: selectedRole };
+    state.profile = {
+      ...state.profile,
+      name,
+      initials: getInitials(name),
+      email,
+    };
+    state.mode = selectedRole;
+    state.view = selectedRole === 'recruiter' ? 'recruiter' : 'discover';
+
+    addNotification(`Welcome to JOBORA, ${name}! Your ${selectedRole === 'recruiter' ? 'Recruiter Studio' : 'talent profile'} is ready.`, 'match');
+    closeModal();
+    enterApp(`Account created — welcome to JOBORA, ${name}!`);
+  });
+}
+
+// Welcome screen bindings
+document.getElementById('welcomeGetStartedBtn')?.addEventListener('click', () => {
+  enterApp('Welcome to JOBORA — start exploring roles!');
+});
+document.getElementById('welcomeLoginBtn')?.addEventListener('click', openLoginModal);
+document.getElementById('welcomeNavLoginBtn')?.addEventListener('click', openLoginModal);
+document.getElementById('welcomeSignupBtn')?.addEventListener('click', openSignupModal);
+document.getElementById('welcomeNavSignupBtn')?.addEventListener('click', openSignupModal);
+document.getElementById('openWelcomeBtn')?.addEventListener('click', () => showWelcomeScreen(true));
+
 document.getElementById('splashSkipBtn')?.addEventListener('click', dismissSplash);
 document.getElementById('replaySplashBtn')?.addEventListener('click', () => {
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1946,4 +2236,8 @@ document.getElementById('replaySplashBtn')?.addEventListener('click', () => {
 
 // Boot
 renderMain();
+populateWelcomeAssets();
+if (!state.hasEntered) {
+  showWelcomeScreen(false);
+}
 playSplashScreen();

@@ -54,6 +54,144 @@
     </div>
   </div>
 
+  <!-- Premium Welcome Screen -->
+  <section id="welcomeScreen" class="welcome hidden" role="dialog" aria-modal="true" aria-labelledby="welcomeHeadline">
+    <div class="welcome-backdrop-orb welcome-orb-a" aria-hidden="true"></div>
+    <div class="welcome-backdrop-orb welcome-orb-b" aria-hidden="true"></div>
+
+    <div class="welcome-shell container">
+      <header class="welcome-nav">
+        <div class="welcome-brand">
+          <span class="brand-mark" id="welcomeLogo"></span>
+          <span class="brand-text">
+            <span class="brand-name">JOBORA</span>
+            <span class="brand-tag">Talent Cloud</span>
+          </span>
+        </div>
+        <div class="welcome-nav-actions">
+          <button type="button" class="btn btn-outline btn-sm" id="welcomeNavLoginBtn">Log In</button>
+          <button type="button" class="btn btn-primary btn-sm" id="welcomeNavSignupBtn">Sign Up</button>
+        </div>
+      </header>
+
+      <div class="welcome-grid">
+        <div class="welcome-copy">
+          <div class="hero-pill">
+            <span class="hero-pill-dot"></span>
+            <span>Smart hiring for ambitious talent &amp; teams</span>
+          </div>
+
+          <h1 id="welcomeHeadline" class="welcome-title">
+            Your next <span class="accent">career breakthrough</span> starts here
+          </h1>
+
+          <p class="welcome-subtitle">
+            Explore curated opportunities from verified employers, see your real-time skill match score, and move from application to offer with total clarity.
+          </p>
+
+          <div class="welcome-actions">
+            <button type="button" class="btn btn-primary btn-lg welcome-cta-primary" id="welcomeGetStartedBtn">
+              <span>Get Started</span>
+              <span id="welcomeArrowIcon"></span>
+            </button>
+            <div class="welcome-auth-pair">
+              <button type="button" class="btn btn-outline btn-lg" id="welcomeLoginBtn">
+                <span id="welcomeLoginIcon"></span>
+                <span>Log In</span>
+              </button>
+              <button type="button" class="btn btn-secondary btn-lg" id="welcomeSignupBtn">
+                <span id="welcomeSignupIcon"></span>
+                <span>Sign Up</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="welcome-trust">
+            <div class="welcome-avatar-stack" aria-hidden="true">
+              <span class="stack-av av-1">CW</span>
+              <span class="stack-av av-2">AE</span>
+              <span class="stack-av av-3">FP</span>
+              <span class="stack-av av-4">NP</span>
+            </div>
+            <div class="welcome-trust-copy">
+              <strong>Trusted by 1,200+ verified companies</strong>
+              <span>50,000+ active candidates hired across 24 countries</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="welcome-visual" aria-hidden="true">
+          <div class="welcome-visual-canvas">
+            <div class="welcome-canvas-grid"></div>
+
+            <div class="welcome-float-badge top">
+              <span class="welcome-float-dot emerald"></span>
+              <span>96% Skill Match</span>
+            </div>
+
+            <div class="welcome-preview-card primary">
+              <div class="wpc-top">
+                <div class="company-logo" style="background:linear-gradient(135deg,#1D4ED8 0%,#38BDF8 100%)">CW</div>
+                <div>
+                  <strong>Senior Frontend Engineer</strong>
+                  <span>Cloudwave Systems &bull; Hybrid</span>
+                </div>
+                <span class="wpc-tag">$125k–$165k</span>
+              </div>
+              <div class="wpc-chips">
+                <span>React</span>
+                <span>TypeScript</span>
+                <span>Design Systems</span>
+              </div>
+              <div class="wpc-progress">
+                <div class="wpc-progress-label">
+                  <span>Application Progress</span>
+                  <strong>Interview Stage</strong>
+                </div>
+                <div class="wpc-bar"><div class="wpc-bar-fill"></div></div>
+              </div>
+            </div>
+
+            <div class="welcome-preview-card secondary">
+              <div class="wpc-top">
+                <div class="company-logo" style="background:linear-gradient(135deg,#0284C7 0%,#3B82F6 100%)">LS</div>
+                <div>
+                  <strong>Lead Product Designer</strong>
+                  <span>Lumina Studio &bull; Remote</span>
+                </div>
+              </div>
+              <div class="wpc-meta">
+                <span class="pill emerald">Actively Hiring</span>
+                <span class="wpc-salary">$115k – $150k</span>
+              </div>
+            </div>
+
+            <div class="welcome-metrics-strip">
+              <div>
+                <strong>2.4x</strong>
+                <span>Faster interviews</span>
+              </div>
+              <div>
+                <strong>94%</strong>
+                <span>Response rate</span>
+              </div>
+              <div>
+                <strong>4.9★</strong>
+                <span>Candidate rating</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="welcome-footer">
+        <span>Where Ambition Meets Opportunity</span>
+        <span class="dot-sep">&bull;</span>
+        <span>&copy; 2026 JOBORA Inc.</span>
+      </footer>
+    </div>
+  </section>
+
   <div id="app" class="app-shell">
     <!-- Top Navigation -->
     <header class="topbar" role="banner">
@@ -110,6 +248,8 @@
           <button type="button" data-switch-mode="recruiter">For Employers</button>
         </div>
         <div class="footer-meta">
+          <button type="button" class="link-btn" id="openWelcomeBtn">Welcome screen</button>
+          <span class="dot-sep">&bull;</span>
           <button type="button" class="link-btn" id="replaySplashBtn">Replay intro</button>
           <span class="dot-sep">&bull;</span>
           <span>&copy; 2026 JOBORA Inc.</span>
