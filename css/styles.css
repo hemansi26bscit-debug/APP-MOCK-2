@@ -7907,3 +7907,33 @@ textarea:focus-visible,
   outline: 2.5px solid #2563eb;
   outline-offset: 2px;
 }
+
+/* Print stylesheet for resumes, job listings, and company profiles */
+@media print {
+  .topbar,
+  .mobile-nav,
+  .site-footer,
+  .scroll-top-btn,
+  .toast-stack,
+  .splash,
+  .popover,
+  .btn,
+  .saved-toolbar,
+  .role-switch {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .main-content {
+    padding: 0 !important;
+  }
+  .jd-section-card,
+  .company-card,
+  .jd-rail-card {
+    box-shadow: none !important;
+    border-color: #cbd5e1 !important;
+    break-inside: avoid;
+  }
+}
