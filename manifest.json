@@ -1,0 +1,19 @@
+{
+  "name": "JOBORA — Premium Job Recruitment Platform",
+  "short_name": "JOBORA",
+  "description": "Connect with verified companies, explore live HQ locations, track applications, and manage hiring in a sleek blue and white recruitment app.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F8FAFC",
+  "theme_color": "#1D4ED8",
+  "categories": ["business", "productivity", "lifestyle"],
+  "icons": [
+    {
+      "src": "assets/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
