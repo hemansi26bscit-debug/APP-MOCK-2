@@ -2268,6 +2268,7 @@ function renderCompaniesView() {
         <div class="saved-search-wrap">
           ${icon('search', 16)}
           <input type="text" id="compSearchInput" placeholder="Search company, industry, or city…" value="${esc(ui.compSearch)}" autocomplete="off" />
+          ${ui.compSearch ? `<button type="button" class="link-btn" id="clearCompSearchBtn" aria-label="Clear company search" style="padding:2px 6px;font-size:15px;line-height:1;">&times;</button>` : ''}
         </div>
         <div class="saved-cats">
           ${industries
@@ -6323,6 +6324,11 @@ function attachViewListeners() {
     renderMain();
   });
   document.getElementById('cpPostJobBtn')?.addEventListener('click', openPostJobModal);
+  document.getElementById('clearCompSearchBtn')?.addEventListener('click', () => {
+    ui.compSearch = '';
+    renderMain();
+    document.getElementById('compSearchInput')?.focus();
+  });
   document.getElementById('locateMeBtn')?.addEventListener('click', requestUserLiveLocation);
   document.getElementById('sortDistanceBtn')?.addEventListener('click', () => {
     ui.compSortByDistance = !ui.compSortByDistance;
