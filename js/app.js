@@ -381,9 +381,104 @@ function renderJobCard(job) {
 // Views
 // ============================================================================
 
+function getGreeting() {
+  const hr = new Date().getHours();
+  if (hr < 12) return 'Good morning';
+  if (hr < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+function getProfileCompleteness() {
+  const p = state.profile;
+  const checks = [
+    Boolean(p.name?.trim()),
+    Boolean(p.headline?.trim()),
+    Boolean(p.location?.trim()),
+    Boolean(p.bio?.trim() && p.bio.trim().length >= 20),
+    (p.skills || []).length >= 3,
+    Boolean(p.resumeName?.trim()),
+    Boolean(state.authUser?.verified),
+  ];
+  const score = Math.round((checks.filter(Boolean).length / checks.length) * 100);
+  return score;
+}
+
+function renderRecommendedCard(job) {
+  const company = getCompany(job.companyId);
+  const saved = isJobSaved(job.id);
+  const application = getApplication(job.id);
+  const match = computeMatch(job);
+  const userSkills = (state.profile.skills || []).map((s) => s.toLowerCase());
+  const matchedSkills = (job.skills || []).filter((s) =>
+    userSkills.some((u) => u === s.toLowerCase() || s.toLowerCase().includes(u) || u.includes(s.toLowerCase()))
+  );
+
+  return `
+    <article class="rec-job-card" data-open-job="${esc(job.id)}" role="button" tabindex="0" aria-label="Recommended: ${esc(job.title)} at ${esc(company.name)}">
+      <div class="rec-card-accent" aria-hidden="true"></div>
+      <div class="rec-card-head">
+        <div class="company-logo" style="background:${company.gradient}">${esc(company.initials)}</div>
+        <div class="rec-card-badges">
+          <span class="match-badge ${match >= 85 ? 'high' : ''}">${icon('sparkles', 11)} ${match}% fit</span>
+          <button type="button" class="save-btn rec-save ${saved ? 'saved' : ''}" data-toggle-save="${esc(job.id)}" aria-label="${saved ? 'Remove from saved' : 'Save job'}">
+            ${icon(saved ? 'bookmarkFilled' : 'bookmark', 15)}
+          </button>
+        </div>
+      </div>
+
+      <h3 class="rec-job-title">${esc(job.title)}</h3>
+      <div class="rec-job-company">
+        <span>${esc(company.name)}</span>
+        ${company.verified ? `<span class="verified-dot">${icon('shield', 13)}</span>` : ''}
+        <span>&bull;</span>
+        <span>${esc(job.workMode)}</span>
+      </div>
+
+      <div class="rec-job-meta">
+        <span class="pill salary">${icon('dollar', 11)} ${esc(job.salaryLabel)}</span>
+        <span class="pill">${esc(job.experience)}</span>
+      </div>
+
+      <div class="rec-why">
+        ${icon('checkCircle', 13)}
+        <span>${matchedSkills.length > 0 ? `Matches ${esc(matchedSkills.slice(0, 2).join(', '))}` : `Top ${esc(job.category)} pick for you`}</span>
+      </div>
+
+      <div class="rec-card-foot">
+        <span class="posted-time">${esc(formatDaysAgo(job.postedDaysAgo))}</span>
+        ${
+          application
+            ? `<span class="btn btn-sm btn-applied">${icon('check', 13)} ${esc(application.status)}</span>`
+            : `<button type="button" class="btn btn-sm btn-primary" data-quick-apply="${esc(job.id)}">Apply Now</button>`
+        }
+      </div>
+    </article>
+  `;
+}
+
 function renderDiscoverView() {
   const jobs = getFilteredJobs();
   const activeCompany = ui.companyFilter ? getCompany(ui.companyFilter) : null;
+  const firstName = (state.profile.name || 'Candidate').trim().split(/\s+/)[0];
+  const completeness = getProfileCompleteness();
+  const strongMatchesCount = state.jobs.filter((j) => computeMatch(j) >= 80).length;
+  const interviewApps = state.applications.filter((a) => a.status === 'Interview');
+  const nextInterview = interviewApps.find((a) => a.interviewSlot) || null;
+  const nextInterviewJob = nextInterview ? state.jobs.find((j) => j.id === nextInterview.jobId) : null;
+  const nextInterviewCo = nextInterviewJob ? getCompany(nextInterviewJob.companyId) : null;
+
+  const isFiltered =
+    Boolean(ui.search.trim()) ||
+    Boolean(ui.location.trim()) ||
+    ui.category !== 'All' ||
+    ui.workMode !== 'All' ||
+    ui.experience !== 'All' ||
+    ui.minSalary > 0 ||
+    Boolean(ui.companyFilter);
+
+  const recommendedJobs = [...state.jobs]
+    .sort((a, b) => (computeMatch(b) + (b.featured ? 4 : 0)) - (computeMatch(a) + (a.featured ? 4 : 0)))
+    .slice(0, 3);
 
   const countByWorkMode = (mode) =>
     state.jobs.filter((j) => mode === 'All' || j.workMode === mode).length;
@@ -391,20 +486,35 @@ function renderDiscoverView() {
     state.jobs.filter((j) => exp === 'All' || j.experience === exp).length;
 
   return `
-    <section class="hero">
+    <section class="dash-hero">
       <div class="hero-bg-grid" aria-hidden="true"></div>
-      <div class="container hero-inner">
-        <div class="hero-pill">
-          <span class="hero-pill-dot"></span>
-          <span>Trusted by ${state.companies.length * 150}+ hiring teams &amp; fast-growing startups</span>
+      <div class="container dash-hero-inner">
+        <div class="dash-greeting-row">
+          <div>
+            <div class="dash-status-line">
+              <span class="hero-pill dash-pill">
+                <span class="hero-pill-dot"></span>
+                <span>Job Seeker Dashboard</span>
+              </span>
+              ${state.authUser?.verified ? `<span class="pill emerald">${icon('shield', 12)} Verified Account</span>` : ''}
+            </div>
+            <h1 class="dash-title">${getGreeting()}, <span class="accent">${esc(firstName)}</span></h1>
+            <p class="dash-subtitle">Here are your personalized job matches, live application stats, and fresh roles tailored to your skills.</p>
+          </div>
+          <div class="dash-hero-actions">
+            <button type="button" class="btn btn-outline btn-sm" data-nav="profile">
+              ${icon('user', 15)} Edit Profile
+            </button>
+            <button type="button" class="btn btn-primary btn-sm" data-nav="applications">
+              ${icon('briefcase', 15)} Track Applications
+            </button>
+          </div>
         </div>
-        <h1 class="hero-title">Find a role built for your <span class="accent">next big chapter</span></h1>
-        <p class="hero-subtitle">Curated opportunities from verified companies, smart skill matching, and effortless application tracking — all in one sleek workspace.</p>
 
-        <form class="search-shell" id="heroSearchForm" role="search">
+        <form class="search-shell dash-search-shell" id="heroSearchForm" role="search">
           <div class="search-field">
             ${icon('search', 19)}
-            <input type="text" id="searchInput" placeholder="Job title, skill, or company (press /)" value="${esc(ui.search)}" autocomplete="off" />
+            <input type="text" id="searchInput" placeholder="Search role, skill, or company (press /)" value="${esc(ui.search)}" autocomplete="off" />
           </div>
           <div class="search-field location">
             ${icon('mapPin', 18)}
@@ -413,31 +523,75 @@ function renderDiscoverView() {
           <button type="submit" class="btn btn-primary search-submit">Search Jobs</button>
         </form>
 
-        <div class="hero-chips">
-          <span class="hero-chips-label">Popular:</span>
+        <div class="hero-chips dash-chips">
+          <span class="hero-chips-label">Trending searches:</span>
           ${['React', 'Remote', 'Product Designer', 'AI', 'Internship']
             .map((term) => `<button type="button" class="quick-chip" data-quick-term="${esc(term)}">${esc(term)}</button>`)
             .join('')}
         </div>
-
-        <div class="hero-stats">
-          <div class="hero-stat">
-            <strong>${state.jobs.length}</strong>
-            <span>Open curated roles</span>
-          </div>
-          <div class="hero-stat">
-            <strong>${state.companies.length}</strong>
-            <span>Verified employers</span>
-          </div>
-          <div class="hero-stat">
-            <strong>94%</strong>
-            <span>Avg. response rate</span>
-          </div>
-        </div>
       </div>
     </section>
 
-    <section class="container workspace">
+    <section class="container dash-body">
+      <!-- Live Dashboard KPI Row -->
+      <div class="dash-kpi-grid" aria-label="Your job search summary">
+        <button type="button" class="dash-kpi-card" id="kpiMatchesBtn">
+          <span class="dash-kpi-icon blue">${icon('sparkles', 19)}</span>
+          <div class="dash-kpi-copy">
+            <strong>${strongMatchesCount}</strong>
+            <span>Strong Matches</span>
+          </div>
+        </button>
+
+        <button type="button" class="dash-kpi-card" data-nav="applications">
+          <span class="dash-kpi-icon sky">${icon('send', 18)}</span>
+          <div class="dash-kpi-copy">
+            <strong>${state.applications.length}</strong>
+            <span>Applications Sent</span>
+          </div>
+        </button>
+
+        <button type="button" class="dash-kpi-card" id="kpiInterviewsBtn">
+          <span class="dash-kpi-icon indigo">${icon('calendar', 18)}</span>
+          <div class="dash-kpi-copy">
+            <strong>${interviewApps.length}</strong>
+            <span>Interviews Active</span>
+          </div>
+        </button>
+
+        <button type="button" class="dash-kpi-card" data-nav="saved">
+          <span class="dash-kpi-icon emerald">${icon('bookmark', 18)}</span>
+          <div class="dash-kpi-copy">
+            <strong>${state.savedIds.length}</strong>
+            <span>Saved Roles</span>
+          </div>
+        </button>
+      </div>
+
+      <!-- Recommended For You Section -->
+      ${
+        !isFiltered
+          ? `
+            <div class="recommended-section" id="recommendedSection">
+              <div class="section-head-row">
+                <div>
+                  <div class="page-eyebrow">${icon('sparkles', 12)} Curated For You</div>
+                  <h2>Recommended Jobs</h2>
+                  <p>Top picks ranked by your skills (${esc((state.profile.skills || []).slice(0, 3).join(', ') || 'Add skills to personalize')})</p>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="seeAllMatchesBtn">
+                  See all matches ${icon('chevronRight', 14)}
+                </button>
+              </div>
+              <div class="recommended-grid">
+                ${recommendedJobs.map(renderRecommendedCard).join('')}
+              </div>
+            </div>
+          `
+          : ''
+      }
+
+      <!-- Category Strip -->
       <div class="category-strip" role="tablist" aria-label="Job categories">
         ${CATEGORIES.map(
           (cat) => `
@@ -449,51 +603,84 @@ function renderDiscoverView() {
       </div>
 
       <div class="discover-grid">
-        <aside class="filters-card ${ui.mobileFiltersOpen ? 'open' : ''}" id="filtersSidebar" aria-label="Filter jobs">
-          <div class="filters-header">
-            <h2>${icon('sliders', 16)} Filters</h2>
-            <button type="button" class="link-btn" id="resetFiltersBtn">Reset all</button>
-          </div>
-
-          <div class="filter-group">
-            <div class="filter-label">Work Mode</div>
-            <div class="filter-options">
-              ${WORK_MODES.map(
-                (m) => `
-                  <button type="button" class="filter-option-btn ${ui.workMode === m ? 'active' : ''}" data-work-mode="${esc(m)}">
-                    <span>${esc(m === 'All' ? 'Any mode' : m)}</span>
-                    <span class="filter-count">${countByWorkMode(m)}</span>
-                  </button>
-                `
-              ).join('')}
+        <div class="sidebar-stack">
+          <!-- Profile Strength Widget -->
+          <div class="widget-card profile-strength-card">
+            <div class="widget-head">
+              <strong>Profile Strength</strong>
+              <span class="strength-pct">${completeness}%</span>
             </div>
-          </div>
-
-          <div class="filter-group">
-            <div class="filter-label">Experience Level</div>
-            <div class="filter-options">
-              ${EXPERIENCE_LEVELS.map(
-                (e) => `
-                  <button type="button" class="filter-option-btn ${ui.experience === e ? 'active' : ''}" data-experience="${esc(e)}">
-                    <span>${esc(e === 'All' ? 'All levels' : e)}</span>
-                    <span class="filter-count">${countByExp(e)}</span>
-                  </button>
-                `
-              ).join('')}
+            <div class="strength-bar">
+              <div class="strength-fill" style="width:${completeness}%"></div>
             </div>
+            <p class="widget-desc">${completeness >= 85 ? 'Your profile stands out to top hiring teams.' : 'Add skills, resume & verify OTP to boost match quality.'}</p>
+            <button type="button" class="btn btn-sm btn-secondary" style="width:100%;" data-nav="profile">
+              ${completeness >= 100 ? 'View Profile' : 'Complete Profile'}
+            </button>
           </div>
 
-          <div class="filter-group">
-            <div class="filter-label">
-              <span>Min. Max Salary</span>
-              <span class="filter-value-pill" id="salaryValueLabel">${ui.minSalary > 0 ? `$${ui.minSalary}k+` : 'Any'}</span>
+          <!-- Upcoming Interview Widget -->
+          ${
+            nextInterview && nextInterviewJob && nextInterviewCo
+              ? `
+                <div class="widget-card interview-widget-card">
+                  <div class="interview-widget-tag">${icon('calendar', 13)} Next Interview</div>
+                  <strong>${esc(nextInterviewJob.title)}</strong>
+                  <span class="widget-sub">${esc(nextInterviewCo.name)}</span>
+                  <div class="interview-widget-slot">${esc(nextInterview.interviewSlot)}</div>
+                  <button type="button" class="btn btn-sm btn-outline" style="width:100%;" data-nav="applications">View Details</button>
+                </div>
+              `
+              : ''
+          }
+
+          <!-- Filters Card -->
+          <aside class="filters-card ${ui.mobileFiltersOpen ? 'open' : ''}" id="filtersSidebar" aria-label="Filter jobs">
+            <div class="filters-header">
+              <h2>${icon('sliders', 16)} Filters</h2>
+              <button type="button" class="link-btn" id="resetFiltersBtn">Reset all</button>
             </div>
-            <input type="range" class="range-input" id="salaryRange" min="0" max="180" step="10" value="${ui.minSalary}" aria-label="Minimum salary range" />
-            <div class="range-scale"><span>Any</span><span>$90k</span><span>$180k</span></div>
-          </div>
-        </aside>
 
-        <div>
+            <div class="filter-group">
+              <div class="filter-label">Work Mode</div>
+              <div class="filter-options">
+                ${WORK_MODES.map(
+                  (m) => `
+                    <button type="button" class="filter-option-btn ${ui.workMode === m ? 'active' : ''}" data-work-mode="${esc(m)}">
+                      <span>${esc(m === 'All' ? 'Any mode' : m)}</span>
+                      <span class="filter-count">${countByWorkMode(m)}</span>
+                    </button>
+                  `
+                ).join('')}
+              </div>
+            </div>
+
+            <div class="filter-group">
+              <div class="filter-label">Experience Level</div>
+              <div class="filter-options">
+                ${EXPERIENCE_LEVELS.map(
+                  (e) => `
+                    <button type="button" class="filter-option-btn ${ui.experience === e ? 'active' : ''}" data-experience="${esc(e)}">
+                      <span>${esc(e === 'All' ? 'All levels' : e)}</span>
+                      <span class="filter-count">${countByExp(e)}</span>
+                    </button>
+                  `
+                ).join('')}
+              </div>
+            </div>
+
+            <div class="filter-group">
+              <div class="filter-label">
+                <span>Min. Max Salary</span>
+                <span class="filter-value-pill" id="salaryValueLabel">${ui.minSalary > 0 ? `$${ui.minSalary}k+` : 'Any'}</span>
+              </div>
+              <input type="range" class="range-input" id="salaryRange" min="0" max="180" step="10" value="${ui.minSalary}" aria-label="Minimum salary range" />
+              <div class="range-scale"><span>Any</span><span>$90k</span><span>$180k</span></div>
+            </div>
+          </aside>
+        </div>
+
+        <div id="allOpportunitiesAnchor">
           ${
             activeCompany
               ? `
@@ -507,7 +694,7 @@ function renderDiscoverView() {
 
           <div class="results-toolbar">
             <div class="results-meta">
-              <h2>${jobs.length} ${jobs.length === 1 ? 'opportunity' : 'opportunities'} found</h2>
+              <h2>${isFiltered ? `${jobs.length} ${jobs.length === 1 ? 'opportunity' : 'opportunities'} found` : `Explore All Roles (${jobs.length})`}</h2>
               <p>Ranked by ${ui.sort === 'salary' ? 'highest compensation' : ui.sort === 'newest' ? 'most recently posted' : 'relevance & profile skill match'}</p>
             </div>
 
@@ -1534,6 +1721,19 @@ function resetFilters() {
 // ============================================================================
 
 function attachViewListeners() {
+  // Dashboard KPI & Recommended shortcuts
+  const scrollToAllMatches = () => {
+    ui.sort = 'relevant';
+    const anchor = document.getElementById('allOpportunitiesAnchor');
+    if (anchor) anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  document.getElementById('kpiMatchesBtn')?.addEventListener('click', scrollToAllMatches);
+  document.getElementById('seeAllMatchesBtn')?.addEventListener('click', scrollToAllMatches);
+  document.getElementById('kpiInterviewsBtn')?.addEventListener('click', () => {
+    ui.appStageFilter = 'Interview';
+    navigate('applications');
+  });
+
   // Hero search form
   document.getElementById('heroSearchForm')?.addEventListener('submit', (e) => {
     e.preventDefault();

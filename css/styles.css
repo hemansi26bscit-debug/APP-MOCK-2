@@ -4270,3 +4270,433 @@ a {
     width: 100%;
   }
 }
+
+/* ==========================================================================
+   JOBORA Modern Job Seeker Dashboard
+   ========================================================================== */
+
+.dash-hero {
+  position: relative;
+  padding: 34px 0 32px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 68% 80% at 8% -10%, rgba(56, 189, 248, 0.2), transparent 58%),
+    radial-gradient(ellipse 60% 70% at 96% 10%, rgba(37, 99, 235, 0.14), transparent 56%),
+    linear-gradient(180deg, #FFFFFF 0%, #F2F7FF 100%);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.dash-hero-inner {
+  position: relative;
+  z-index: 1;
+}
+
+.dash-greeting-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-bottom: 24px;
+}
+
+.dash-status-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.dash-pill {
+  margin-bottom: 0 !important;
+}
+
+.dash-title {
+  font-size: clamp(28px, 4vw, 40px);
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--navy-950);
+}
+
+.dash-title .accent {
+  background: linear-gradient(120deg, var(--blue-700) 0%, var(--sky-500) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.dash-subtitle {
+  margin-top: 8px;
+  max-width: 600px;
+  font-size: 15px;
+  color: var(--slate-600);
+}
+
+.dash-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.dash-search-shell {
+  max-width: 100%;
+}
+
+.dash-chips {
+  justify-content: flex-start !important;
+  margin-top: 14px !important;
+}
+
+.dash-body {
+  padding-top: 24px;
+}
+
+/* KPI Strip */
+.dash-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  margin-bottom: 28px;
+}
+
+.dash-kpi-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
+  background: var(--white);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  box-shadow: var(--shadow-xs);
+  text-align: left;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.dash-kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+  border-color: rgba(37, 99, 235, 0.25);
+}
+
+.dash-kpi-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dash-kpi-icon.blue { background: var(--ice-50); color: var(--blue-600); }
+.dash-kpi-icon.sky { background: #E0F2FE; color: #0284C7; }
+.dash-kpi-icon.indigo { background: var(--indigo-50); color: var(--indigo-600); }
+.dash-kpi-icon.emerald { background: var(--emerald-50); color: var(--emerald-600); }
+
+.dash-kpi-copy strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--navy-950);
+  line-height: 1.05;
+}
+
+.dash-kpi-copy span {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--slate-500);
+  margin-top: 3px;
+}
+
+/* Recommended For You Grid */
+.recommended-section {
+  margin-bottom: 30px;
+}
+
+.section-head-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.section-head-row .page-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 4px;
+}
+
+.section-head-row h2 {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--navy-950);
+}
+
+.section-head-row p {
+  font-size: 13.5px;
+  color: var(--slate-500);
+  margin-top: 2px;
+}
+
+.recommended-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.rec-job-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--white);
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
+  padding: 20px;
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.rec-job-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-md);
+  border-color: rgba(37, 99, 235, 0.28);
+}
+
+.rec-card-accent {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--blue-700) 0%, var(--sky-400) 100%);
+}
+
+.rec-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.rec-card-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rec-save {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+
+.rec-job-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--navy-900);
+  line-height: 1.25;
+}
+
+.rec-job-card:hover .rec-job-title {
+  color: var(--blue-700);
+}
+
+.rec-job-company {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--slate-600);
+}
+
+.rec-job-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 13px;
+}
+
+.rec-why {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--ice-50);
+  color: var(--blue-700);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rec-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--slate-100);
+}
+
+/* Sidebar Widgets */
+.sidebar-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sidebar-stack .filters-card {
+  position: static;
+}
+
+.widget-card {
+  background: var(--white);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+  box-shadow: var(--shadow-sm);
+}
+
+.widget-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.widget-head strong {
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  color: var(--navy-900);
+}
+
+.strength-pct {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--blue-700);
+}
+
+.strength-bar {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--slate-100);
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+.strength-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--blue-700) 0%, var(--sky-400) 100%);
+  transition: width 0.35s ease;
+}
+
+.widget-desc {
+  font-size: 12.5px;
+  color: var(--slate-600);
+  margin-bottom: 12px;
+  line-height: 1.5;
+}
+
+.interview-widget-card {
+  background: linear-gradient(155deg, #EFF6FF 0%, #FFFFFF 100%);
+  border-color: rgba(37, 99, 235, 0.2);
+}
+
+.interview-widget-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--blue-700);
+  margin-bottom: 8px;
+}
+
+.interview-widget-card strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 15px;
+  color: var(--navy-900);
+}
+
+.widget-sub {
+  display: block;
+  font-size: 12.5px;
+  color: var(--slate-600);
+  margin-top: 2px;
+}
+
+.interview-widget-slot {
+  margin: 10px 0 12px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--white);
+  border: 1px solid rgba(37, 99, 235, 0.16);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--navy-800);
+}
+
+@media (max-width: 1024px) {
+  .recommended-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .dash-kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .recommended-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dash-hero-actions {
+    width: 100%;
+  }
+
+  .dash-hero-actions .btn {
+    flex: 1;
+  }
+}
+
+@media (max-width: 520px) {
+  .dash-kpi-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .dash-kpi-card {
+    padding: 14px;
+    gap: 10px;
+  }
+
+  .dash-kpi-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+
+  .dash-kpi-copy strong {
+    font-size: 20px;
+  }
+}
