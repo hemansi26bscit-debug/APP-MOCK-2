@@ -4706,7 +4706,26 @@ function renderJobDetailView() {
               <span>&bull;</span>
               <span>Founded ${esc(company.founded)}</span>
             </div>
-            <button type="button" class="btn btn-sm btn-secondary" style="width:100%;margin-top:12px;" data-view-company-jobs="${esc(company.id)}">
+            ${
+              typeof company.lat === 'number' && typeof company.lng === 'number'
+                ? (() => {
+                    const live = getLiveOfficeStatus(company.timezone);
+                    const dist = getDistanceLabel(company);
+                    return `
+                      <div class="co-live-badge-row" style="margin-top:10px;">
+                        <span class="co-live-line"><i class="live-dot ${live.isOpen ? 'open' : 'closed'}"></i> ${esc(live.localTime)} &bull; ${esc(live.label)}</span>
+                        ${dist ? `<span class="pill blue" style="font-size:10.5px;padding:2px 8px;">${esc(dist)}</span>` : ''}
+                      </div>
+                      <div class="cand-sub" style="margin-top:4px;">${icon('mapPin', 11)} ${esc(company.address || company.location)}</div>
+                      <div style="display:flex;gap:8px;margin-top:10px;">
+                        <a href="${esc(buildDirectionsUrl(company))}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline" style="flex:1;justify-content:center;">${icon('navigation', 13)} Directions</a>
+                        <button type="button" class="btn btn-sm btn-outline" data-copy-address="${esc(company.address || company.location)}" title="Copy HQ address">Copy</button>
+                      </div>
+                    `;
+                  })()
+                : ''
+            }
+            <button type="button" class="btn btn-sm btn-secondary" style="width:100%;margin-top:10px;" data-view-company-jobs="${esc(company.id)}">
               View All Roles at ${esc(company.name)}
             </button>
           </div>
