@@ -255,7 +255,25 @@ await test('All seeded companies have valid local office photo assets', () => {
   }
 });
 
-// 10. Navigation Route Integrity Check
+// 10. Companies Live Location Integrity Check
+await test('All seeded companies have valid live location metadata, maps, and distance UI', () => {
+  for (const co of INITIAL_COMPANIES) {
+    assert.ok(co.address && co.address.length > 8, `Company ${co.id} is missing full address`);
+    assert.ok(typeof co.lat === 'number' && co.lat >= -90 && co.lat <= 90, `Company ${co.id} has invalid lat`);
+    assert.ok(typeof co.lng === 'number' && co.lng >= -180 && co.lng <= 180, `Company ${co.id} has invalid lng`);
+    assert.ok(co.timezone, `Company ${co.id} is missing timezone`);
+    // Verify timezone is valid for Intl.DateTimeFormat
+    new Intl.DateTimeFormat('en-US', { timeZone: co.timezone }).format(new Date());
+  }
+  for (const cls of ['.co-live-badge-row', '.co-live-line', '.live-dot.open', '.co-map-explorer', '.co-live-iframe', '.cp-map-frame-wrap', '.cp-map-footer']) {
+    assert.ok(css.includes(cls), `Missing live location CSS rule ${cls}`);
+  }
+  for (const token of ['getLiveOfficeStatus', 'haversineKm', 'buildOsmEmbedUrl', 'buildDirectionsUrl', 'requestUserLiveLocation', 'data-comp-view', 'data-map-select-co', 'data-copy-address']) {
+    assert.ok(jsApp.includes(token), `Missing live location code token ${token}`);
+  }
+});
+
+// 11. Navigation Route Integrity Check
 await test('Every data-nav target maps to a valid view branch in renderMain()', () => {
   const navTargets = [...new Set([...(html + jsApp).matchAll(/data-nav="([a-z-]+)"/g)].map((m) => m[1]))];
   const viewCases = new Set([...jsApp.matchAll(/case '([a-z-]+)':/g)].map((m) => m[1]));

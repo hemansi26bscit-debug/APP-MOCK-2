@@ -157,7 +157,15 @@ function loadState() {
     const mergedCompanies = Array.isArray(saved.companies)
       ? saved.companies.map((c) => {
           const seed = INITIAL_COMPANIES.find((s) => s.id === c.id);
-          return seed && !c.photo ? { ...c, photo: seed.photo } : c;
+          if (!seed) return c;
+          return {
+            ...c,
+            photo: c.photo || seed.photo,
+            address: c.address || seed.address,
+            lat: typeof c.lat === 'number' ? c.lat : seed.lat,
+            lng: typeof c.lng === 'number' ? c.lng : seed.lng,
+            timezone: c.timezone || seed.timezone,
+          };
         })
       : defaults.companies;
 
@@ -242,6 +250,9 @@ const ui = {
   activeCompanyId: null,
   compSearch: '',
   compIndustry: 'All',
+  compViewMode: 'grid', // 'grid' | 'map'
+  mapSelectedCoId: 'cloudwave',
+  userLocation: null, // { lat, lng }
   // Admin dashboard state
   adminTab: 'users',
   adminSearch: '',
@@ -2124,27 +2135,115 @@ function toggleFollowCompany(companyId) {
   renderMain();
 }
 
+function getLiveOfficeStatus(tz = 'Asia/Kolkata') {
+  try {
+    const now = new Date();
+    const localTime = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    }).format(now);
+    const hour24 = Number(
+      new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hour12: false }).format(now)
+    );
+    const dayStr = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short' }).format(now);
+    const isWeekday = !['Sat', 'Sun'].includes(dayStr);
+    const isOpen = isWeekday && hour24 >= 9 && hour24 < 18;
+    return { localTime, isOpen, label: isOpen ? 'Open now' : 'Closed now', dayStr };
+  } catch {
+    return { localTime: '—', isOpen: true, label: 'Online', dayStr: '' };
+  }
+}
+
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function getDistanceLabel(co) {
+  if (!ui.userLocation || typeof co.lat !== 'number' || typeof co.lng !== 'number') return '';
+  const km = haversineKm(ui.userLocation.lat, ui.userLocation.lng, co.lat, co.lng);
+  if (km < 1) return '< 1 km away';
+  if (km < 100) return `${km.toFixed(1)} km away`;
+  return `${Math.round(km).toLocaleString()} km away`;
+}
+
+function buildOsmEmbedUrl(lat = 12.9352, lng = 77.6945, delta = 0.015) {
+  const minLng = (lng - delta).toFixed(5);
+  const minLat = (lat - delta).toFixed(5);
+  const maxLng = (lng + delta).toFixed(5);
+  const maxLat = (lat + delta).toFixed(5);
+  return `https://www.openstreetmap.org/export/embed.html?bbox=${minLng}%2C${minLat}%2C${maxLng}%2C${maxLat}&layer=mapnik&marker=${lat}%2C${lng}`;
+}
+
+function buildDirectionsUrl(co) {
+  const dest = typeof co.lat === 'number' && typeof co.lng === 'number'
+    ? `${co.lat},${co.lng}`
+    : encodeURIComponent(co.address || co.location);
+  return `https://www.google.com/maps/dir/?api=1&destination=${dest}`;
+}
+
+function requestUserLiveLocation() {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    showToast('Geolocation is not supported in this browser.', 'error');
+    return;
+  }
+  showToast('Detecting your live location…');
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      ui.userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      renderMain();
+      showToast('Live location enabled — distances updated!');
+    },
+    () => {
+      showToast('Location access denied — showing HQ maps without distance.', 'error');
+    },
+    { enableHighAccuracy: false, timeout: 8000 }
+  );
+}
+
 function renderCompaniesView() {
   const industries = ['All', ...Array.from(new Set(state.companies.map((c) => c.industry)))];
   const q = ui.compSearch.trim().toLowerCase();
   const filtered = state.companies.filter((c) => {
     if (ui.compIndustry !== 'All' && c.industry !== ui.compIndustry) return false;
     if (q) {
-      const hay = `${c.name} ${c.industry} ${c.location} ${c.about}`.toLowerCase();
+      const hay = `${c.name} ${c.industry} ${c.location} ${c.address || ''} ${c.about}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
   });
+
+  const selectedMapCo =
+    filtered.find((c) => c.id === ui.mapSelectedCoId) ||
+    filtered[0] ||
+    state.companies[0];
+  if (selectedMapCo) ui.mapSelectedCoId = selectedMapCo.id;
 
   return `
     <div class="page-header">
       <div class="container page-header-inner">
         <div>
           <div class="page-eyebrow">${icon('building', 12)} Verified Employers</div>
-          <h1>Company Profiles</h1>
-          <p>Explore logos, mission descriptions, locations, and all available roles across top employers.</p>
+          <h1>Company Profiles &amp; Live Locations</h1>
+          <p>Explore office photos, live HQ maps, local office hours, and open roles across top employers.</p>
         </div>
-        <span class="pill blue">${state.companies.length} companies hiring</span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm ${ui.userLocation ? 'btn-applied' : 'btn-outline'}" id="locateMeBtn">
+            ${icon('navigation', 14)} ${ui.userLocation ? 'Live Distance On' : 'Use My Location'}
+          </button>
+          <div class="role-switch" role="group" aria-label="Switch companies view">
+            <button type="button" class="role-switch-btn ${ui.compViewMode === 'grid' ? 'active' : ''}" data-comp-view="grid">Grid</button>
+            <button type="button" class="role-switch-btn ${ui.compViewMode === 'map' ? 'active' : ''}" data-comp-view="map">Live Map</button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -2168,51 +2267,106 @@ function renderCompaniesView() {
         </div>
       </div>
 
-      <div class="companies-grid">
-        ${
-          filtered.length > 0
-            ? filtered
-                .map((c) => {
-                  const openCount = state.jobs.filter((j) => j.companyId === c.id && !j.paused).length;
-                  const following = (state.followedCompanyIds || []).includes(c.id);
-                  return `
-                    <article class="company-card company-card-with-photo company-card-clickable" data-open-company="${esc(c.id)}" role="button" tabindex="0">
-                      <div class="company-cover-wrap" style="background:${c.gradient}">
-                        ${c.photo ? `<img src="${esc(c.photo)}" alt="${esc(c.name)} office" class="company-cover-img" loading="lazy" />` : ''}
-                        <div class="company-cover-scrim" aria-hidden="true"></div>
-                        <span class="rating-pill company-cover-rating">${icon('starFilled', 13)} ${c.rating}</span>
-                      </div>
-                      <div class="company-card-body">
-                        <div class="company-card-top" style="margin-top:-32px;margin-bottom:10px;position:relative;z-index:2;">
-                          <div class="company-logo lg" style="background:${c.gradient};border:3.5px solid #fff;">${esc(c.initials)}</div>
-                          <button type="button" class="btn btn-sm ${following ? 'btn-applied' : 'btn-outline'}" data-follow-company="${esc(c.id)}" style="padding:5px 12px;font-size:12px;background:${following ? '' : '#fff'};">
-                            ${following ? 'Following' : 'Follow'}
-                          </button>
-                        </div>
-                        <h3>${esc(c.name)} ${c.verified ? `<span class="verified-dot">${icon('shield', 15)}</span>` : ''}</h3>
-                        <div class="company-meta">${esc(c.industry)} &bull; ${icon('mapPin', 12)} ${esc(c.location)}</div>
-                        <p class="company-about">${esc(c.about)}</p>
-                        <div class="company-card-footer">
-                          <span class="pill blue">${openCount} available ${openCount === 1 ? 'job' : 'jobs'}</span>
-                          <button type="button" class="btn btn-sm btn-secondary" data-open-company="${esc(c.id)}">
-                            View Profile ${icon('chevronRight', 14)}
-                          </button>
-                        </div>
-                      </div>
-                    </article>
-                  `;
-                })
-                .join('')
-            : `
-              <div class="empty-state" style="grid-column:1 / -1;">
-                <div class="empty-icon">${icon('building', 26)}</div>
-                <h3>No companies matched your search</h3>
-                <p>Try clearing your search keyword or switching to All industries.</p>
-                <button type="button" class="btn btn-primary" id="resetCompFilterBtn">Show All Companies</button>
+      ${
+        ui.compViewMode === 'map' && selectedMapCo
+          ? `
+            <div class="co-map-explorer">
+              <aside class="co-map-list">
+                ${filtered
+                  .map((c) => {
+                    const live = getLiveOfficeStatus(c.timezone);
+                    const dist = getDistanceLabel(c);
+                    return `
+                      <button type="button" class="co-map-item ${selectedMapCo.id === c.id ? 'active' : ''}" data-map-select-co="${esc(c.id)}">
+                        <span class="company-logo" style="width:40px;height:40px;font-size:13px;border-radius:11px;background:${c.gradient}">${esc(c.initials)}</span>
+                        <span class="co-map-item-copy">
+                          <strong>${esc(c.name)}</strong>
+                          <span>${icon('mapPin', 11)} ${esc(c.location)}${dist ? ` &bull; ${esc(dist)}` : ''}</span>
+                          <span class="co-live-line">
+                            <i class="live-dot ${live.isOpen ? 'open' : 'closed'}"></i>
+                            ${esc(live.localTime)} &bull; ${esc(live.label)}
+                          </span>
+                        </span>
+                      </button>
+                    `;
+                  })
+                  .join('')}
+              </aside>
+              <div class="co-map-stage">
+                <iframe
+                  title="${esc(selectedMapCo.name)} live location map"
+                  class="co-live-iframe"
+                  loading="lazy"
+                  referrerpolicy="no-referrer-when-downgrade"
+                  src="${buildOsmEmbedUrl(selectedMapCo.lat, selectedMapCo.lng, 0.018)}">
+                </iframe>
+                <div class="co-map-overlay-card">
+                  <div>
+                    <strong>${esc(selectedMapCo.name)}</strong>
+                    <div class="cand-sub">${esc(selectedMapCo.address || selectedMapCo.location)}</div>
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <a href="${esc(buildDirectionsUrl(selectedMapCo))}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary">${icon('navigation', 13)} Directions</a>
+                    <button type="button" class="btn btn-sm btn-outline" data-open-company="${esc(selectedMapCo.id)}">Profile</button>
+                  </div>
+                </div>
               </div>
-            `
-        }
-      </div>
+            </div>
+          `
+          : `
+            <div class="companies-grid">
+              ${
+                filtered.length > 0
+                  ? filtered
+                      .map((c) => {
+                        const openCount = state.jobs.filter((j) => j.companyId === c.id && !j.paused).length;
+                        const following = (state.followedCompanyIds || []).includes(c.id);
+                        const live = getLiveOfficeStatus(c.timezone);
+                        const dist = getDistanceLabel(c);
+                        return `
+                          <article class="company-card company-card-with-photo company-card-clickable" data-open-company="${esc(c.id)}" role="button" tabindex="0">
+                            <div class="company-cover-wrap" style="background:${c.gradient}">
+                              ${c.photo ? `<img src="${esc(c.photo)}" alt="${esc(c.name)} office" class="company-cover-img" loading="lazy" />` : ''}
+                              <div class="company-cover-scrim" aria-hidden="true"></div>
+                              <span class="rating-pill company-cover-rating">${icon('starFilled', 13)} ${c.rating}</span>
+                            </div>
+                            <div class="company-card-body">
+                              <div class="company-card-top" style="margin-top:-32px;margin-bottom:10px;position:relative;z-index:2;">
+                                <div class="company-logo lg" style="background:${c.gradient};border:3.5px solid #fff;">${esc(c.initials)}</div>
+                                <button type="button" class="btn btn-sm ${following ? 'btn-applied' : 'btn-outline'}" data-follow-company="${esc(c.id)}" style="padding:5px 12px;font-size:12px;background:${following ? '' : '#fff'};">
+                                  ${following ? 'Following' : 'Follow'}
+                                </button>
+                              </div>
+                              <h3>${esc(c.name)} ${c.verified ? `<span class="verified-dot">${icon('shield', 15)}</span>` : ''}</h3>
+                              <div class="company-meta">${esc(c.industry)} &bull; ${icon('mapPin', 12)} ${esc(c.location)}</div>
+                              <div class="co-live-badge-row">
+                                <span class="co-live-line"><i class="live-dot ${live.isOpen ? 'open' : 'closed'}"></i> ${esc(live.localTime)} &bull; ${esc(live.label)}</span>
+                                ${dist ? `<span class="pill blue" style="font-size:10.5px;padding:2px 8px;">${esc(dist)}</span>` : ''}
+                              </div>
+                              <p class="company-about">${esc(c.about)}</p>
+                              <div class="company-card-footer">
+                                <span class="pill blue">${openCount} available ${openCount === 1 ? 'job' : 'jobs'}</span>
+                                <button type="button" class="btn btn-sm btn-secondary" data-open-company="${esc(c.id)}">
+                                  View Profile ${icon('chevronRight', 14)}
+                                </button>
+                              </div>
+                            </div>
+                          </article>
+                        `;
+                      })
+                      .join('')
+                  : `
+                    <div class="empty-state" style="grid-column:1 / -1;">
+                      <div class="empty-icon">${icon('building', 26)}</div>
+                      <h3>No companies matched your search</h3>
+                      <p>Try clearing your search keyword or switching to All industries.</p>
+                      <button type="button" class="btn btn-primary" id="resetCompFilterBtn">Show All Companies</button>
+                    </div>
+                  `
+              }
+            </div>
+          `
+      }
     </section>
   `;
 }
@@ -2283,6 +2437,47 @@ function renderCompanyDetailView() {
           <h2>About ${esc(co.name)}</h2>
           <p class="jd-lead-text">${esc(co.about)}</p>
         </article>
+
+        ${
+          typeof co.lat === 'number' && typeof co.lng === 'number'
+            ? (() => {
+                const live = getLiveOfficeStatus(co.timezone);
+                const dist = getDistanceLabel(co);
+                return `
+                  <article class="jd-section-card cp-map-section">
+                    <div class="section-head-row" style="margin-bottom:14px;">
+                      <div>
+                        <div class="page-eyebrow">${icon('mapPin', 12)} Live Office Location</div>
+                        <h2>${esc(co.name)} Headquarters</h2>
+                        <p>${esc(co.address || co.location)}</p>
+                      </div>
+                      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                        <span class="pill ${live.isOpen ? 'emerald' : 'amber'}"><i class="live-dot ${live.isOpen ? 'open' : 'closed'}"></i> ${esc(live.localTime)} &bull; ${esc(live.label)}</span>
+                        ${dist ? `<span class="pill blue">${esc(dist)}</span>` : ''}
+                      </div>
+                    </div>
+                    <div class="cp-map-frame-wrap">
+                      <iframe
+                        title="${esc(co.name)} HQ map"
+                        class="co-live-iframe"
+                        loading="lazy"
+                        referrerpolicy="no-referrer-when-downgrade"
+                        src="${buildOsmEmbedUrl(co.lat, co.lng, 0.012)}">
+                      </iframe>
+                    </div>
+                    <div class="cp-map-footer">
+                      <span class="cand-sub">GPS: <strong>${co.lat.toFixed(4)}, ${co.lng.toFixed(4)}</strong> &bull; ${esc(co.timezone || '')}</span>
+                      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button type="button" class="btn btn-sm btn-outline" id="locateMeBtnDetail">${icon('navigation', 13)} ${ui.userLocation ? 'Update Distance' : 'My Distance'}</button>
+                        <button type="button" class="btn btn-sm btn-outline" data-copy-address="${esc(co.address || co.location)}">Copy Address</button>
+                        <a href="${esc(buildDirectionsUrl(co))}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary">${icon('navigation', 13)} Get Directions</a>
+                      </div>
+                    </div>
+                  </article>
+                `;
+              })()
+            : ''
+        }
 
         <div>
           <div class="section-head-row" style="margin-bottom:14px;">
@@ -6081,6 +6276,8 @@ function attachViewListeners() {
     renderMain();
   });
   document.getElementById('cpPostJobBtn')?.addEventListener('click', openPostJobModal);
+  document.getElementById('locateMeBtn')?.addEventListener('click', requestUserLiveLocation);
+  document.getElementById('locateMeBtnDetail')?.addEventListener('click', requestUserLiveLocation);
 
   // Notification center listeners
   document.getElementById('pageMarkAllReadBtn')?.addEventListener('click', () => {
@@ -6479,6 +6676,14 @@ document.addEventListener('click', (e) => {
     return;
   }
 
+  const copyAddrEl = target.closest('[data-copy-address]');
+  if (copyAddrEl) {
+    const val = copyAddrEl.dataset.copyAddress;
+    navigator.clipboard?.writeText(val).catch(() => {});
+    showToast('Office address copied!');
+    return;
+  }
+
   const copyIvEl = target.closest('[data-copy-iv-link]');
   if (copyIvEl) {
     const val = copyIvEl.dataset.copyIvLink;
@@ -6745,6 +6950,20 @@ document.addEventListener('click', (e) => {
   const compIndEl = target.closest('[data-comp-industry]');
   if (compIndEl) {
     ui.compIndustry = compIndEl.dataset.compIndustry;
+    renderMain();
+    return;
+  }
+
+  const compViewEl = target.closest('[data-comp-view]');
+  if (compViewEl) {
+    ui.compViewMode = compViewEl.dataset.compView;
+    renderMain();
+    return;
+  }
+
+  const mapSelEl = target.closest('[data-map-select-co]');
+  if (mapSelEl) {
+    ui.mapSelectedCoId = mapSelEl.dataset.mapSelectCo;
     renderMain();
     return;
   }

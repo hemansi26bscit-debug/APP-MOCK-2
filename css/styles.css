@@ -7658,3 +7658,172 @@ html, body {
     gap: 10px;
   }
 }
+
+/* ==========================================================================
+   Companies Live Location Map, Office Status & Distance
+   ========================================================================== */
+
+.co-live-badge-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.co-live-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--slate-600);
+}
+
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.live-dot.open {
+  background: #10B981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+}
+
+.live-dot.closed {
+  background: #F59E0B;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22);
+}
+
+/* Directory Split Map Explorer */
+.co-map-explorer {
+  display: grid;
+  grid-template-columns: 330px minmax(0, 1fr);
+  gap: 18px;
+  height: min(600px, calc(100vh - 220px));
+  min-height: 460px;
+}
+
+.co-map-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.co-map-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--white);
+  border: 1.5px solid var(--border-subtle);
+  text-align: left;
+  transition: all 0.16s ease;
+}
+
+.co-map-item:hover {
+  border-color: rgba(37, 99, 235, 0.3);
+  background: var(--ice-50);
+}
+
+.co-map-item.active {
+  border-color: var(--blue-600);
+  background: linear-gradient(135deg, #EFF6FF 0%, #FFFFFF 100%);
+  box-shadow: 0 8px 18px -8px rgba(37, 99, 235, 0.32);
+}
+
+.co-map-item-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.co-map-item-copy strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--navy-900);
+}
+
+.co-map-item-copy span {
+  font-size: 12px;
+  color: var(--slate-500);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.co-map-stage {
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  background: var(--slate-100);
+  box-shadow: var(--shadow-md);
+}
+
+.co-live-iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  display: block;
+}
+
+.co-map-overlay-card {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow-lg);
+  border: 1px solid rgba(37, 99, 235, 0.14);
+}
+
+/* Company Profile Embedded Map */
+.cp-map-frame-wrap {
+  height: 300px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--slate-200);
+  background: var(--slate-100);
+}
+
+.cp-map-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+@media (max-width: 900px) {
+  .co-map-explorer {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+
+  .co-map-list {
+    max-height: 220px;
+  }
+
+  .co-map-stage {
+    height: 380px;
+  }
+}
