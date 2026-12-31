@@ -3,6 +3,7 @@ import {
   INITIAL_JOBS,
   INITIAL_APPLICATIONS,
   INITIAL_RECRUITER_APPLICANTS,
+  INITIAL_INTERVIEWS,
   INITIAL_NOTIFICATIONS,
   DEFAULT_PROFILE,
   CATEGORIES,
@@ -58,6 +59,7 @@ function loadState() {
     },
     applications: structuredClone(INITIAL_APPLICATIONS),
     recruiterApplicants: structuredClone(INITIAL_RECRUITER_APPLICANTS),
+    interviews: structuredClone(INITIAL_INTERVIEWS),
     notifications: structuredClone(INITIAL_NOTIFICATIONS),
     profile: structuredClone(DEFAULT_PROFILE),
   };
@@ -119,6 +121,7 @@ function loadState() {
       jobs: mergedJobs,
       applications: migratedApps,
       recruiterApplicants: migratedRecApplicants,
+      interviews: Array.isArray(saved.interviews) ? saved.interviews : defaults.interviews,
       profile: {
         ...defaults.profile,
         ...(saved.profile || {}),
@@ -189,6 +192,7 @@ function persist() {
       savedNotes: state.savedNotes,
       applications: state.applications,
       recruiterApplicants: state.recruiterApplicants,
+      interviews: state.interviews,
       notifications: state.notifications,
       profile: state.profile,
     }));
@@ -1213,6 +1217,279 @@ function renderSavedView() {
   `;
 }
 
+function formatInterviewDisplay(iv) {
+  if (!iv?.date) return '';
+  const d = new Date(`${iv.date}T${iv.time || '10:00'}:00`);
+  const dateLabel = Number.isNaN(d.getTime())
+    ? iv.date
+    : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  const timeLabel = Number.isNaN(d.getTime())
+    ? iv.time
+    : d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return `${dateLabel} • ${timeLabel} ${iv.timezone || 'IST'} (${iv.duration || '45 min'})`;
+}
+
+function getDateBadgeParts(dateStr = '') {
+  const d = new Date(`${dateStr}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return { mon: 'TBD', day: '--' };
+  return {
+    mon: d.toLocaleDateString('en-US', { month: 'short' }).toUpperCase(),
+    day: String(d.getDate()).padStart(2, '0'),
+  };
+}
+
+function getMeetingIcon(mode) {
+  if (mode === 'In-Person') return 'mapPin';
+  if (mode === 'Phone Call') return 'phone';
+  return 'video';
+}
+
+function downloadInterviewIcs(iv) {
+  const startDt = new Date(`${iv.date}T${iv.time || '10:00'}:00`);
+  const durationMin = parseInt(iv.duration, 10) || 45;
+  const endDt = new Date(startDt.getTime() + durationMin * 60000);
+  const toIcs = (dt) => dt.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//JOBORA//Interview Scheduler//EN',
+    'BEGIN:VEVENT',
+    `UID:${iv.id}@jobora.app`,
+    `DTSTAMP:${toIcs(new Date())}`,
+    `DTSTART:${toIcs(startDt)}`,
+    `DTEND:${toIcs(endDt)}`,
+    `SUMMARY:JOBORA Interview: ${iv.role} (${iv.companyName})`,
+    `LOCATION:${iv.locationOrLink || iv.mode}`,
+    `DESCRIPTION:Candidate: ${iv.candidateName}\\nInterviewer: ${iv.interviewer || 'Hiring Team'}\\nFormat: ${iv.mode}\\nNotes: ${(iv.notes || '').replace(/\r?\n/g, ' ')}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `JOBORA_Interview_${(iv.role || 'Role').replace(/[^a-z0-9]+/gi, '_')}.ics`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  showToast('Calendar invite (.ics) downloaded!');
+}
+
+function openScheduleInterviewModal(candId = null, existingId = null) {
+  const existing = existingId ? (state.interviews || []).find((i) => i.id === existingId) : null;
+  const cand = candId
+    ? state.recruiterApplicants.find((c) => c.id === candId)
+    : existing
+      ? state.recruiterApplicants.find((c) => c.id === existing.candId)
+      : state.recruiterApplicants[0];
+
+  const defaultDate = existing?.date || new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+  const defaultTime = existing?.time || '11:00';
+  const defaultMode = existing?.mode || 'Video Call';
+  const defaultTz = existing?.timezone || 'IST';
+  const defaultDur = existing?.duration || '45 min';
+  const job = cand ? state.jobs.find((j) => j.id === cand.jobId) : state.jobs[0];
+  const company = job ? getCompany(job.companyId) : state.companies[0];
+
+  openModal(`
+    <form id="scheduleInterviewForm">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalTitle">${existing ? 'Reschedule Interview' : 'Schedule Interview'}</h2>
+          <p>Set date, time, format, and meeting details — synced live with the candidate.</p>
+        </div>
+        <button type="button" class="icon-btn" id="closeModalBtn" aria-label="Close modal">${icon('x', 18)}</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-field full">
+            <label for="ivCandidateSel">Candidate *</label>
+            <select id="ivCandidateSel" class="select-input" style="width:100%;" ${existing ? 'disabled' : ''}>
+              ${state.recruiterApplicants
+                .map((c) => `<option value="${esc(c.id)}" ${cand?.id === c.id ? 'selected' : ''}>${esc(c.name)} — ${esc(c.role)}</option>`)
+                .join('')}
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="ivDate">Interview Date *</label>
+            <input type="date" id="ivDate" class="text-input" value="${esc(defaultDate)}" required />
+          </div>
+          <div class="form-field">
+            <label for="ivTime">Start Time *</label>
+            <input type="time" id="ivTime" class="text-input" value="${esc(defaultTime)}" required />
+          </div>
+
+          <div class="form-field">
+            <label for="ivTimezone">Timezone</label>
+            <select id="ivTimezone" class="select-input" style="width:100%;">
+              ${['IST', 'UTC', 'EST', 'PST', 'GMT', 'SGT'].map((tz) => `<option value="${tz}" ${defaultTz === tz ? 'selected' : ''}>${tz}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="ivDuration">Duration</label>
+            <select id="ivDuration" class="select-input" style="width:100%;">
+              ${['30 min', '45 min', '60 min', '90 min'].map((d) => `<option value="${d}" ${defaultDur === d ? 'selected' : ''}>${d}</option>`).join('')}
+            </select>
+          </div>
+
+          <div class="form-field full">
+            <label for="ivMode">Interview Format *</label>
+            <select id="ivMode" class="select-input" style="width:100%;">
+              <option value="Video Call" ${defaultMode === 'Video Call' ? 'selected' : ''}>Video Call (Google Meet / Zoom)</option>
+              <option value="Phone Call" ${defaultMode === 'Phone Call' ? 'selected' : ''}>Phone Call</option>
+              <option value="In-Person" ${defaultMode === 'In-Person' ? 'selected' : ''}>In-Person Office Visit</option>
+            </select>
+          </div>
+
+          <div class="form-field full">
+            <label for="ivLocationLink" id="ivLocationLinkLabel">${defaultMode === 'In-Person' ? 'Office Address / Room *' : defaultMode === 'Phone Call' ? 'Dial-in / Phone Number *' : 'Meeting Link (Google Meet / Zoom) *'}</label>
+            <input type="text" id="ivLocationLink" class="text-input" value="${esc(existing?.locationOrLink || 'https://meet.google.com/jobora-sync-2027')}" placeholder="https://meet.google.com/..." required />
+          </div>
+
+          <div class="form-field full">
+            <label for="ivInterviewer">Interviewer / Panel Name *</label>
+            <input type="text" id="ivInterviewer" class="text-input" value="${esc(existing?.interviewer || `${state.profile.name} — Hiring Lead`)}" placeholder="e.g. Vikram Nair — Engineering Manager" required />
+          </div>
+
+          <div class="form-field full">
+            <label for="ivNotes">Agenda &amp; Prep Details</label>
+            <textarea id="ivNotes" class="textarea-input" style="min-height:76px;" placeholder="Share interview topics, portfolio instructions, or lobby check-in details...">${esc(existing?.notes || '')}</textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="cancelModalBtn">Cancel</button>
+        <button type="submit" class="btn btn-primary">${icon('calendar', 15)} ${existing ? 'Save Schedule' : 'Send Interview Invite'}</button>
+      </div>
+    </form>
+  `);
+
+  document.getElementById('appModal')?.classList.add('modal-wide');
+  document.getElementById('closeModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('cancelModalBtn')?.addEventListener('click', closeModal);
+
+  document.getElementById('ivMode')?.addEventListener('change', (e) => {
+    const mode = e.target.value;
+    const lbl = document.getElementById('ivLocationLinkLabel');
+    const inp = document.getElementById('ivLocationLink');
+    if (!lbl || !inp) return;
+    if (mode === 'In-Person') {
+      lbl.textContent = 'Office Address / Room *';
+      inp.placeholder = 'e.g. Floor 4, Innovation Tower, Bengaluru';
+    } else if (mode === 'Phone Call') {
+      lbl.textContent = 'Dial-in / Phone Number *';
+      inp.placeholder = 'e.g. +91 98765 43210';
+    } else {
+      lbl.textContent = 'Meeting Link (Google Meet / Zoom) *';
+      inp.placeholder = 'https://meet.google.com/...';
+    }
+  });
+
+  document.getElementById('scheduleInterviewForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const selCandId = existing ? existing.candId : document.getElementById('ivCandidateSel').value;
+    const targetCand = state.recruiterApplicants.find((c) => c.id === selCandId) || cand;
+    const targetJob = targetCand ? state.jobs.find((j) => j.id === targetCand.jobId) : job;
+    const targetCo = targetJob ? getCompany(targetJob.companyId) : company;
+
+    const record = {
+      id: existing ? existing.id : `int-${Date.now()}`,
+      jobId: targetCand?.jobId || targetJob?.id || '',
+      candId: targetCand?.id || '',
+      candidateName: targetCand?.name || 'Candidate',
+      role: targetCand?.role || targetJob?.title || 'Open Role',
+      companyName: targetCo?.name || 'JOBORA Employer',
+      date: document.getElementById('ivDate').value,
+      time: document.getElementById('ivTime').value,
+      timezone: document.getElementById('ivTimezone').value,
+      duration: document.getElementById('ivDuration').value,
+      mode: document.getElementById('ivMode').value,
+      locationOrLink: document.getElementById('ivLocationLink').value.trim(),
+      interviewer: document.getElementById('ivInterviewer').value.trim(),
+      notes: document.getElementById('ivNotes').value.trim(),
+    };
+
+    if (!Array.isArray(state.interviews)) state.interviews = [];
+    if (existing) {
+      const idx = state.interviews.findIndex((i) => i.id === existing.id);
+      if (idx >= 0) state.interviews[idx] = record;
+    } else {
+      state.interviews.unshift(record);
+    }
+
+    const slotLabel = formatInterviewDisplay(record);
+    if (targetCand) {
+      targetCand.status = 'Shortlisted';
+      targetCand.interviewSlot = slotLabel;
+      syncApplicantToCandidate(targetCand, {
+        interviewSlot: slotLabel,
+        note: `Interview ${existing ? 'rescheduled' : 'scheduled'} (${record.mode}) with ${record.interviewer}.`,
+      });
+    }
+
+    // Also attach directly to matching candidate application card (for demo visibility)
+    const appMatch = state.applications.find((a) => a.jobId === record.jobId);
+    if (appMatch) {
+      appMatch.status = 'Shortlisted';
+      appMatch.interviewSlot = slotLabel;
+      appMatch.updatedDate = new Date().toISOString().slice(0, 10);
+    }
+
+    addNotification(`Interview ${existing ? 'rescheduled' : 'scheduled'} with ${record.candidateName} — ${slotLabel}`, 'interview');
+    persist();
+    closeModal();
+    renderMain();
+    showToast(`Interview ${existing ? 'updated' : 'scheduled'} for ${record.candidateName}!`);
+  });
+}
+
+function renderJobInterviewCard(app) {
+  const iv = (state.interviews || []).find((i) => i.jobId === app.jobId);
+  if (!iv && !app.interviewSlot) return '';
+
+  if (!iv) {
+    return `
+      <div class="interview-banner">
+        <strong>${icon('calendar', 15)} Shortlisted • Upcoming Interview</strong>
+        <span>${esc(app.interviewSlot)}</span>
+      </div>
+    `;
+  }
+
+  const badge = getDateBadgeParts(iv.date);
+  const isUrl = /^https?:\/\//i.test(iv.locationOrLink || '');
+
+  return `
+    <div class="iv-detail-card">
+      <div class="iv-date-badge">
+        <span>${esc(badge.mon)}</span>
+        <strong>${esc(badge.day)}</strong>
+      </div>
+      <div class="iv-detail-body">
+        <div class="iv-detail-top">
+          <strong>${icon(getMeetingIcon(iv.mode), 14)} ${esc(iv.mode)} Interview</strong>
+          <span class="pill blue" style="font-size:11px;padding:2px 9px;">${esc(iv.duration)}</span>
+        </div>
+        <div class="iv-detail-time">${icon('clock', 13)} ${esc(formatInterviewDisplay(iv))}</div>
+        <div class="iv-detail-meta">
+          <span><strong>Host:</strong> ${esc(iv.interviewer)}</span>
+          <span>&bull;</span>
+          <span><strong>${isUrl ? 'Meeting:' : 'Location:'}</strong> ${esc(iv.locationOrLink)}</span>
+        </div>
+        ${iv.notes ? `<p class="iv-detail-notes">${esc(iv.notes)}</p>` : ''}
+      </div>
+      <div class="iv-detail-actions">
+        ${isUrl ? `<a href="${esc(iv.locationOrLink)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary">${icon('video', 14)} Join</a>` : ''}
+        <button type="button" class="btn btn-sm btn-outline" data-copy-iv-link="${esc(iv.locationOrLink)}">Copy</button>
+        <button type="button" class="btn btn-sm btn-secondary" data-download-ics="${esc(iv.id)}" title="Add to calendar">${icon('calendar', 14)} .ics</button>
+      </div>
+    </div>
+  `;
+}
+
 function getStageBadgeClass(status) {
   switch (status) {
     case 'Selected': return 'emerald';
@@ -1379,13 +1656,8 @@ function renderApplicationsView() {
                                 <span>${esc(app.note || 'Thank you for applying. Keep exploring matching roles on JOBORA.')}</span>
                               </div>
                             `
-                            : app.interviewSlot
-                              ? `
-                                <div class="interview-banner">
-                                  <strong>${icon('calendar', 15)} Shortlisted • Upcoming Interview</strong>
-                                  <span>${esc(app.interviewSlot)}</span>
-                                </div>
-                              `
+                            : app.interviewSlot || (state.interviews || []).some((i) => i.jobId === app.jobId)
+                              ? renderJobInterviewCard(app)
                               : app.note
                                 ? `
                                   <div class="status-callout info">
@@ -2024,6 +2296,58 @@ function renderRecruiterView() {
         </div>
       </div>
 
+      <!-- Upcoming Interviews Panel -->
+      <div class="panel-card" id="empInterviewsPanel">
+        <div class="panel-header">
+          <div>
+            <h2>${icon('calendar', 17)} Upcoming Interviews (${(state.interviews || []).length})</h2>
+            <p class="cand-sub" style="margin-top:2px;">Manage scheduled dates, times, video links, and in-person meeting rooms.</p>
+          </div>
+          <button type="button" class="btn btn-sm btn-secondary" id="empNewInterviewBtn">
+            ${icon('plus', 14)} Schedule Interview
+          </button>
+        </div>
+        <div class="iv-panel-list">
+          ${
+            (state.interviews || []).length > 0
+              ? state.interviews
+                  .map((iv) => {
+                    const badge = getDateBadgeParts(iv.date);
+                    const isUrl = /^https?:\/\//i.test(iv.locationOrLink || '');
+                    return `
+                      <div class="iv-detail-card">
+                        <div class="iv-date-badge">
+                          <span>${esc(badge.mon)}</span>
+                          <strong>${esc(badge.day)}</strong>
+                        </div>
+                        <div class="iv-detail-body">
+                          <div class="iv-detail-top">
+                            <strong>${esc(iv.candidateName)} — ${esc(iv.role)}</strong>
+                            <span class="pill blue" style="font-size:11px;padding:2px 9px;">${icon(getMeetingIcon(iv.mode), 11)} ${esc(iv.mode)}</span>
+                          </div>
+                          <div class="iv-detail-time">${icon('clock', 13)} ${esc(formatInterviewDisplay(iv))}</div>
+                          <div class="iv-detail-meta">
+                            <span><strong>Panel:</strong> ${esc(iv.interviewer)}</span>
+                            <span>&bull;</span>
+                            <span>${esc(iv.locationOrLink)}</span>
+                          </div>
+                          ${iv.notes ? `<p class="iv-detail-notes">${esc(iv.notes)}</p>` : ''}
+                        </div>
+                        <div class="iv-detail-actions">
+                          ${isUrl ? `<button type="button" class="btn btn-sm btn-outline" data-copy-iv-link="${esc(iv.locationOrLink)}">Copy Link</button>` : ''}
+                          <button type="button" class="btn btn-sm btn-secondary" data-download-ics="${esc(iv.id)}">${icon('download', 13)} .ics</button>
+                          <button type="button" class="btn btn-sm btn-outline" data-reschedule-iv="${esc(iv.id)}">Reschedule</button>
+                          <button type="button" class="btn btn-sm btn-danger-ghost" data-cancel-iv="${esc(iv.id)}" aria-label="Cancel interview with ${esc(iv.candidateName)}">${icon('trash', 14)}</button>
+                        </div>
+                      </div>
+                    `;
+                  })
+                  .join('')
+              : `<div style="padding:28px;text-align:center;color:#64748B;font-size:13.5px;">No interviews scheduled yet. Click <strong>+ Schedule Interview</strong> to invite a candidate.</div>`
+          }
+        </div>
+      </div>
+
       <!-- Applicant Management Panel -->
       <div class="panel-card" id="empApplicantsPanel">
         <div class="panel-header">
@@ -2097,6 +2421,7 @@ function renderRecruiterView() {
                             </td>
                             <td>
                               <div style="display:flex;gap:5px;flex-wrap:nowrap;">
+                                <button type="button" class="btn btn-sm btn-primary" data-schedule-cand="${esc(cand.id)}" title="Schedule interview">${icon('calendar', 13)}</button>
                                 <button type="button" class="btn btn-sm btn-secondary" data-review-cand="${esc(cand.id)}" data-open-tab="application">Details</button>
                                 <button type="button" class="btn btn-sm btn-outline" data-review-cand="${esc(cand.id)}" data-open-tab="profile">Profile</button>
                                 <button type="button" class="btn btn-sm btn-outline" data-review-cand="${esc(cand.id)}" data-open-tab="resume">Resume</button>
@@ -4203,6 +4528,7 @@ function attachViewListeners() {
   // Recruiter Studio / Employer Dashboard
   document.getElementById('openPostJobBtn')?.addEventListener('click', openPostJobModal);
   document.getElementById('openPostJobBtnSecondary')?.addEventListener('click', openPostJobModal);
+  document.getElementById('empNewInterviewBtn')?.addEventListener('click', () => openScheduleInterviewModal());
 
   const empCandSearch = document.getElementById('empCandSearch');
   if (empCandSearch) {
@@ -4427,6 +4753,49 @@ document.addEventListener('click', (e) => {
     persist();
     renderMain();
     showToast('Application withdrawn');
+    return;
+  }
+
+  // Interview scheduling actions
+  const schedCandEl = target.closest('[data-schedule-cand]');
+  if (schedCandEl) {
+    openScheduleInterviewModal(schedCandEl.dataset.scheduleCand);
+    return;
+  }
+
+  const reschedEl = target.closest('[data-reschedule-iv]');
+  if (reschedEl) {
+    openScheduleInterviewModal(null, reschedEl.dataset.rescheduleIv);
+    return;
+  }
+
+  const cancelIvEl = target.closest('[data-cancel-iv]');
+  if (cancelIvEl) {
+    const ivId = cancelIvEl.dataset.cancelIv;
+    const iv = (state.interviews || []).find((i) => i.id === ivId);
+    state.interviews = (state.interviews || []).filter((i) => i.id !== ivId);
+    if (iv) {
+      const appMatch = state.applications.find((a) => a.jobId === iv.jobId);
+      if (appMatch) appMatch.interviewSlot = null;
+      showToast(`Cancelled interview with ${iv.candidateName}`);
+    }
+    persist();
+    renderMain();
+    return;
+  }
+
+  const copyIvEl = target.closest('[data-copy-iv-link]');
+  if (copyIvEl) {
+    const val = copyIvEl.dataset.copyIvLink;
+    navigator.clipboard?.writeText(val).catch(() => {});
+    showToast('Meeting details copied!');
+    return;
+  }
+
+  const icsEl = target.closest('[data-download-ics]');
+  if (icsEl) {
+    const iv = (state.interviews || []).find((i) => i.id === icsEl.dataset.downloadIcs);
+    if (iv) downloadInterviewIcs(iv);
     return;
   }
 

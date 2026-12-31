@@ -806,6 +806,41 @@ export const INITIAL_RECRUITER_APPLICANTS = [
   },
 ];
 
+export const INITIAL_INTERVIEWS = [
+  {
+    id: 'int-1',
+    jobId: 'job-101',
+    candId: 'cand-1',
+    candidateName: 'Aarav Mehta',
+    role: 'Senior Frontend Engineer',
+    companyName: 'Cloudwave Systems',
+    date: '2027-01-02',
+    time: '15:00',
+    timezone: 'IST',
+    duration: '60 min',
+    mode: 'Video Call',
+    locationOrLink: 'https://meet.google.com/jbr-cwve-401',
+    interviewer: 'Anand Kulkarni — VP Engineering',
+    notes: 'Frontend system design walkthrough covering state architecture, accessibility, and Core Web Vitals.',
+  },
+  {
+    id: 'int-2',
+    jobId: 'job-104',
+    candId: 'cand-3',
+    candidateName: 'Rohan Kapoor',
+    role: 'Full Stack Developer',
+    companyName: 'FinPulse Capital',
+    date: '2027-01-05',
+    time: '11:30',
+    timezone: 'IST',
+    duration: '45 min',
+    mode: 'In-Person',
+    locationOrLink: 'FinPulse HQ, Floor 9, BKC, Mumbai',
+    interviewer: 'Meera Joshi — Engineering Manager',
+    notes: 'Technical discussion on REST APIs, PostgreSQL indexing, and fintech reconciliation flows. Bring photo ID for lobby check-in.',
+  },
+];
+
 export const INITIAL_NOTIFICATIONS = [
   {
     id: 'n1',
