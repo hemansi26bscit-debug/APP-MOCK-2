@@ -55,6 +55,7 @@ function loadState() {
     jobs: structuredClone(INITIAL_JOBS),
     companies: structuredClone(INITIAL_COMPANIES),
     savedIds: ['job-103', 'job-107'],
+    followedCompanyIds: ['cloudwave', 'aether-ai'],
     savedNotes: {
       'job-103': 'Strong AI product role — highlight SQL & analytics project.',
     },
@@ -217,6 +218,10 @@ const ui = {
   typingConvId: null,
   // Notification center state
   notifFilter: 'all',
+  // Companies directory & profile state
+  activeCompanyId: null,
+  compSearch: '',
+  compIndustry: 'All',
 };
 
 function persist() {
@@ -230,6 +235,7 @@ function persist() {
       jobs: state.jobs,
       companies: state.companies,
       savedIds: state.savedIds,
+      followedCompanyIds: state.followedCompanyIds,
       savedNotes: state.savedNotes,
       applications: state.applications,
       recruiterApplicants: state.recruiterApplicants,
@@ -1917,43 +1923,251 @@ function renderApplicationsView() {
   `;
 }
 
+function openCompanyProfile(companyId) {
+  const co = state.companies.find((c) => c.id === companyId);
+  if (!co) return;
+  ui.activeCompanyId = companyId;
+  state.view = 'company-detail';
+  persist();
+  renderMain();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function toggleFollowCompany(companyId) {
+  if (!Array.isArray(state.followedCompanyIds)) state.followedCompanyIds = [];
+  const co = state.companies.find((c) => c.id === companyId);
+  const idx = state.followedCompanyIds.indexOf(companyId);
+  if (idx >= 0) {
+    state.followedCompanyIds.splice(idx, 1);
+    if (co) showToast(`Unfollowed ${co.name}`);
+  } else {
+    state.followedCompanyIds.push(companyId);
+    if (co) {
+      addNotification(`You are now following ${co.name}`, 'job', {
+        body: `We’ll alert you whenever ${co.name} posts a new opportunity.`,
+        targetView: 'companies',
+      });
+      showToast(`Following ${co.name}!`);
+    }
+  }
+  persist();
+  renderMain();
+}
+
 function renderCompaniesView() {
+  const industries = ['All', ...Array.from(new Set(state.companies.map((c) => c.industry)))];
+  const q = ui.compSearch.trim().toLowerCase();
+  const filtered = state.companies.filter((c) => {
+    if (ui.compIndustry !== 'All' && c.industry !== ui.compIndustry) return false;
+    if (q) {
+      const hay = `${c.name} ${c.industry} ${c.location} ${c.about}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
   return `
     <div class="page-header">
       <div class="container page-header-inner">
         <div>
-          <div class="page-eyebrow">Verified Employers</div>
-          <h1>Featured Companies</h1>
-          <p>Discover engineering-led and design-first organizations actively hiring on JOBORA.</p>
+          <div class="page-eyebrow">${icon('building', 12)} Verified Employers</div>
+          <h1>Company Profiles</h1>
+          <p>Explore logos, mission descriptions, locations, and all available roles across top employers.</p>
         </div>
+        <span class="pill blue">${state.companies.length} companies hiring</span>
       </div>
     </div>
 
     <section class="container">
-      <div class="companies-grid">
-        ${state.companies
-          .map((c) => {
-            const openCount = state.jobs.filter((j) => j.companyId === c.id).length;
-            return `
-              <article class="company-card">
-                <div class="company-card-top">
-                  <div class="company-logo lg" style="background:${c.gradient}">${esc(c.initials)}</div>
-                  <span class="rating-pill">${icon('starFilled', 13)} ${c.rating}</span>
-                </div>
-                <h3>${esc(c.name)} ${c.verified ? `<span class="verified-dot">${icon('shield', 15)}</span>` : ''}</h3>
-                <div class="company-meta">${esc(c.industry)} &bull; ${esc(c.location)}</div>
-                <p class="company-about">${esc(c.about)}</p>
-                <div class="company-card-footer">
-                  <span class="pill blue">${openCount} open ${openCount === 1 ? 'role' : 'roles'}</span>
-                  <button type="button" class="btn btn-sm btn-secondary" data-view-company-jobs="${esc(c.id)}">
-                    View Roles ${icon('chevronRight', 14)}
-                  </button>
-                </div>
-              </article>
-            `;
-          })
-          .join('')}
+      <div class="saved-toolbar" style="margin-bottom:20px;">
+        <div class="saved-search-wrap">
+          ${icon('search', 16)}
+          <input type="text" id="compSearchInput" placeholder="Search company, industry, or city…" value="${esc(ui.compSearch)}" autocomplete="off" />
+        </div>
+        <div class="saved-cats">
+          ${industries
+            .slice(0, 6)
+            .map(
+              (ind) => `
+                <button type="button" class="tab-btn ${ui.compIndustry === ind ? 'active' : ''}" data-comp-industry="${esc(ind)}" style="padding:6px 12px;font-size:12.5px;">
+                  ${esc(ind)}
+                </button>
+              `
+            )
+            .join('')}
+        </div>
       </div>
+
+      <div class="companies-grid">
+        ${
+          filtered.length > 0
+            ? filtered
+                .map((c) => {
+                  const openCount = state.jobs.filter((j) => j.companyId === c.id && !j.paused).length;
+                  const following = (state.followedCompanyIds || []).includes(c.id);
+                  return `
+                    <article class="company-card company-card-clickable" data-open-company="${esc(c.id)}" role="button" tabindex="0">
+                      <div class="company-card-top">
+                        <div class="company-logo lg" style="background:${c.gradient}">${esc(c.initials)}</div>
+                        <div style="display:flex;align-items:center;gap:6px;">
+                          <span class="rating-pill">${icon('starFilled', 13)} ${c.rating}</span>
+                          <button type="button" class="btn btn-sm ${following ? 'btn-applied' : 'btn-outline'}" data-follow-company="${esc(c.id)}" style="padding:4px 10px;font-size:11.5px;">
+                            ${following ? 'Following' : 'Follow'}
+                          </button>
+                        </div>
+                      </div>
+                      <h3>${esc(c.name)} ${c.verified ? `<span class="verified-dot">${icon('shield', 15)}</span>` : ''}</h3>
+                      <div class="company-meta">${esc(c.industry)} &bull; ${icon('mapPin', 12)} ${esc(c.location)}</div>
+                      <p class="company-about">${esc(c.about)}</p>
+                      <div class="company-card-footer">
+                        <span class="pill blue">${openCount} available ${openCount === 1 ? 'job' : 'jobs'}</span>
+                        <button type="button" class="btn btn-sm btn-secondary" data-open-company="${esc(c.id)}">
+                          View Profile ${icon('chevronRight', 14)}
+                        </button>
+                      </div>
+                    </article>
+                  `;
+                })
+                .join('')
+            : `
+              <div class="empty-state" style="grid-column:1 / -1;">
+                <div class="empty-icon">${icon('building', 26)}</div>
+                <h3>No companies matched your search</h3>
+                <p>Try clearing your search keyword or switching to All industries.</p>
+                <button type="button" class="btn btn-primary" id="resetCompFilterBtn">Show All Companies</button>
+              </div>
+            `
+        }
+      </div>
+    </section>
+  `;
+}
+
+function renderCompanyDetailView() {
+  const co = state.companies.find((c) => c.id === ui.activeCompanyId) || state.companies[0];
+  if (!co) return renderCompaniesView();
+
+  const availableJobs = state.jobs.filter((j) => j.companyId === co.id && !j.paused);
+  const modes = Array.from(new Set(availableJobs.map((j) => j.workMode)));
+  const following = (state.followedCompanyIds || []).includes(co.id);
+  const totalApplicants = availableJobs.reduce((sum, j) => sum + (j.applicantsCount || 0), 0);
+
+  return `
+    <section class="cp-hero-strip">
+      <div class="container">
+        <div class="jd-breadcrumb-row">
+          <button type="button" class="jd-back-btn" data-nav="companies">
+            ${icon('arrowLeft', 16)}
+            <span>Back to Companies</span>
+          </button>
+          <nav class="jd-breadcrumbs" aria-label="Breadcrumb">
+            <span>JOBORA</span>
+            <span>/</span>
+            <button type="button" class="link-btn" data-nav="companies">Companies</button>
+            <span>/</span>
+            <strong>${esc(co.name)}</strong>
+          </nav>
+        </div>
+
+        <div class="cp-hero-card">
+          <div class="cp-cover" style="background:${co.gradient}">
+            <div class="cp-cover-grid" aria-hidden="true"></div>
+          </div>
+          <div class="cp-hero-body">
+            <div class="cp-logo-row">
+              <div class="company-logo cp-logo" style="background:${co.gradient}">${esc(co.initials)}</div>
+              <div class="cp-actions">
+                <button type="button" class="btn ${following ? 'btn-applied' : 'btn-primary'}" data-follow-company="${esc(co.id)}">
+                  ${icon(following ? 'check' : 'plus', 15)} ${following ? 'Following' : 'Follow Company'}
+                </button>
+                <button type="button" class="btn btn-outline" data-share-job="${esc(`${co.name} on JOBORA`)}">
+                  ${icon('share', 15)} Share
+                </button>
+              </div>
+            </div>
+
+            <div class="cp-identity">
+              <h1>${esc(co.name)} ${co.verified ? `<span class="verified-dot" title="Verified Employer">${icon('shield', 20)}</span>` : ''}</h1>
+              <div class="cp-meta-line">
+                <span class="pill blue">${esc(co.industry)}</span>
+                <span>${icon('mapPin', 14)} ${esc(co.location)}</span>
+                <span>&bull;</span>
+                <span>${icon('users', 14)} ${esc(co.size)}</span>
+                <span>&bull;</span>
+                <span class="jd-rating">${icon('starFilled', 13)} ${co.rating} rating</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="container jd-layout">
+      <div class="jd-main-col">
+        <article class="jd-section-card">
+          <h2>About ${esc(co.name)}</h2>
+          <p class="jd-lead-text">${esc(co.about)}</p>
+        </article>
+
+        <div>
+          <div class="section-head-row" style="margin-bottom:14px;">
+            <div>
+              <div class="page-eyebrow">${icon('briefcase', 12)} Now Hiring</div>
+              <h2>Available Jobs (${availableJobs.length})</h2>
+            </div>
+            ${state.mode === 'recruiter' ? `<button type="button" class="btn btn-sm btn-primary" id="cpPostJobBtn">${icon('plus', 14)} Post Role</button>` : ''}
+          </div>
+
+          <div class="jobs-list">
+            ${
+              availableJobs.length > 0
+                ? availableJobs.map(renderJobCard).join('')
+                : `
+                  <div class="empty-state">
+                    <div class="empty-icon">${icon('briefcase', 26)}</div>
+                    <h3>No open positions right now</h3>
+                    <p>Follow ${esc(co.name)} to get notified the moment a new role is published.</p>
+                    <button type="button" class="btn btn-primary" data-follow-company="${esc(co.id)}">${following ? 'Following' : 'Follow Company'}</button>
+                  </div>
+                `
+            }
+          </div>
+        </div>
+      </div>
+
+      <aside class="jd-side-col" aria-label="Company snapshot">
+        <div class="jd-rail-card">
+          <h3>Company Snapshot</h3>
+          <div class="jd-facts-list">
+            <div><span>${icon('mapPin', 14)} HQ Location</span><strong>${esc(co.location)}</strong></div>
+            <div><span>${icon('layers', 14)} Industry</span><strong>${esc(co.industry)}</strong></div>
+            <div><span>${icon('users', 14)} Team Size</span><strong>${esc(co.size)}</strong></div>
+            <div><span>${icon('calendar', 14)} Founded</span><strong>${esc(co.founded)}</strong></div>
+            <div><span>${icon('briefcase', 14)} Open Roles</span><strong>${availableJobs.length}</strong></div>
+            <div><span>${icon('trendingUp', 14)} Applicants</span><strong>${totalApplicants}</strong></div>
+            <div><span>${icon('globe', 14)} Website</span><strong>${esc(co.website || 'verified.jobora.app')}</strong></div>
+          </div>
+        </div>
+
+        ${
+          modes.length > 0
+            ? `
+              <div class="jd-rail-card">
+                <h3>Work Modes Offered</h3>
+                <div class="job-skills">
+                  ${modes.map((m) => `<span class="pill blue">${icon('globe', 12)} ${esc(m)}</span>`).join('')}
+                </div>
+              </div>
+            `
+            : ''
+        }
+
+        <div class="jd-rail-card">
+          <h3>Explore More Employers</h3>
+          <p class="cand-sub" style="margin-bottom:12px;">Discover other verified companies hiring across IT, Banking, Marketing, Engineering &amp; Healthcare.</p>
+          <button type="button" class="btn btn-sm btn-secondary" style="width:100%;" data-nav="companies">Browse All Companies</button>
+        </div>
+      </aside>
     </section>
   `;
 }
@@ -4400,6 +4614,9 @@ function renderMain() {
     case 'companies':
       main.innerHTML = renderCompaniesView();
       break;
+    case 'company-detail':
+      main.innerHTML = renderCompanyDetailView();
+      break;
     case 'recruiter':
       main.innerHTML = renderRecruiterView();
       break;
@@ -5160,6 +5377,31 @@ function attachViewListeners() {
     renderMain();
   });
 
+  // Companies directory listeners
+  const compSearch = document.getElementById('compSearchInput');
+  if (compSearch) {
+    let ct;
+    compSearch.addEventListener('input', (e) => {
+      ui.compSearch = e.target.value;
+      clearTimeout(ct);
+      ct = setTimeout(() => {
+        const caret = e.target.selectionStart;
+        renderMain();
+        const next = document.getElementById('compSearchInput');
+        if (next) {
+          next.focus();
+          next.setSelectionRange(caret, caret);
+        }
+      }, 220);
+    });
+  }
+  document.getElementById('resetCompFilterBtn')?.addEventListener('click', () => {
+    ui.compSearch = '';
+    ui.compIndustry = 'All';
+    renderMain();
+  });
+  document.getElementById('cpPostJobBtn')?.addEventListener('click', openPostJobModal);
+
   // Notification center listeners
   document.getElementById('pageMarkAllReadBtn')?.addEventListener('click', () => {
     state.notifications.forEach((n) => (n.unread = false));
@@ -5721,15 +5963,31 @@ document.addEventListener('click', (e) => {
     return;
   }
 
-  // Company -> jobs filter
+  // Company directory & full profile actions
+  const followCoEl = target.closest('[data-follow-company]');
+  if (followCoEl) {
+    e.stopPropagation();
+    toggleFollowCompany(followCoEl.dataset.followCompany);
+    return;
+  }
+
+  const compIndEl = target.closest('[data-comp-industry]');
+  if (compIndEl) {
+    ui.compIndustry = compIndEl.dataset.compIndustry;
+    renderMain();
+    return;
+  }
+
+  const openCoEl = target.closest('[data-open-company]');
+  if (openCoEl) {
+    openCompanyProfile(openCoEl.dataset.openCompany);
+    return;
+  }
+
+  // Company -> open rich Company Profile page
   const compJobsEl = target.closest('[data-view-company-jobs]');
   if (compJobsEl) {
-    ui.companyFilter = compJobsEl.dataset.viewCompanyJobs;
-    ui.search = '';
-    ui.category = 'All';
-    ui.workMode = 'All';
-    ui.experience = 'All';
-    navigate('discover');
+    openCompanyProfile(compJobsEl.dataset.viewCompanyJobs);
     return;
   }
 
