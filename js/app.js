@@ -1388,18 +1388,43 @@ function renderProfileView() {
               </div>
               <div class="form-field full">
                 <label>Resume / CV</label>
-                <div class="resume-box">
-                  <div class="resume-box-info">
-                    <span class="resume-icon">${icon('fileText', 20)}</span>
-                    <div>
-                      <strong id="profileResumeLabel" style="font-size:14px;">${esc(p.resumeName)}</strong>
-                      <div style="font-size:12px;color:#64748B;">PDF or DOCX • Ready for One-Click Apply</div>
+                <div class="resume-center" id="resumeDropzone">
+                  <div class="resume-center-top">
+                    <div class="resume-box-info">
+                      <span class="resume-icon lg">${icon('fileText', 22)}</span>
+                      <div>
+                        <strong id="profileResumeLabel" style="font-size:15px;color:#0B1B3B;">${esc(p.resumeName)}</strong>
+                        <div class="resume-meta-line">
+                          ${
+                            p.resume?.size
+                              ? `<span>${esc(formatFileSize(p.resume.size))}</span><span>&bull;</span><span>Updated ${esc(p.resume.uploadedAt || 'recently')}</span><span>&bull;</span><span class="pill emerald" style="padding:2px 8px;font-size:10.5px;">Custom Upload</span>`
+                              : `<span>Built from your live profile</span><span>&bull;</span><span>Ready for One-Click Apply</span>`
+                          }
+                        </div>
+                      </div>
+                    </div>
+                    <div class="resume-action-row">
+                      <button type="button" class="btn btn-sm btn-secondary" id="previewResumeBtn">
+                        ${icon('eye', 14)} Preview
+                      </button>
+                      <button type="button" class="btn btn-sm btn-outline" id="downloadResumeBtn">
+                        ${icon('download', 14)} Download
+                      </button>
+                      <label class="btn btn-sm btn-primary" style="cursor:pointer;">
+                        ${icon('upload', 14)} ${p.resume?.dataUrl ? 'Replace' : 'Upload'}
+                        <input type="file" id="profileResumeInput" accept=".pdf,.doc,.docx,.txt" class="hidden" />
+                      </label>
+                      ${
+                        p.resume?.dataUrl
+                          ? `<button type="button" class="btn btn-sm btn-danger-ghost" id="removeResumeBtn" title="Reset to default profile resume" aria-label="Remove uploaded resume">${icon('trash', 15)}</button>`
+                          : ''
+                      }
                     </div>
                   </div>
-                  <label class="btn btn-sm btn-outline" style="cursor:pointer;">
-                    ${icon('upload', 14)} Replace
-                    <input type="file" id="profileResumeInput" accept=".pdf,.doc,.docx" class="hidden" />
-                  </label>
+                  <div class="resume-drop-hint">
+                    ${icon('upload', 13)}
+                    <span>Drag &amp; drop a new <strong>PDF, DOC, DOCX, or TXT</strong> file here (max 3 MB) to upload or replace instantly.</span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1535,6 +1560,272 @@ function renderProfileView() {
       </div>
     </section>
   `;
+}
+
+// ============================================================================
+// Resume Upload, Preview, Download & Replacement Center
+// ============================================================================
+
+function formatFileSize(bytes = 0) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function buildResumeDocumentHtml(p) {
+  const skillsHtml = (p.skills || [])
+    .map((s) => `<span style="display:inline-block;padding:4px 10px;border-radius:999px;background:#EFF6FF;color:#1D4ED8;font-size:12px;font-weight:600;margin:0 6px 6px 0;border:1px solid #BFDBFE;">${esc(s)}</span>`)
+    .join('');
+
+  const expHtml = (p.workHistory || [])
+    .map(
+      (e) => `
+        <div style="margin-bottom:14px;padding-left:12px;border-left:3px solid #2563EB;">
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+            <strong style="font-size:14.5px;color:#0B1B3B;">${esc(e.role)}</strong>
+            <span style="font-size:12px;color:#64748B;font-weight:600;">${esc(e.period)}</span>
+          </div>
+          <div style="font-size:13px;color:#1D4ED8;font-weight:600;margin:2px 0 4px;">${esc(e.company)}${e.location ? ` &bull; ${esc(e.location)}` : ''}</div>
+          ${e.summary ? `<p style="margin:0;font-size:13px;color:#334155;line-height:1.5;">${esc(e.summary)}</p>` : ''}
+        </div>
+      `
+    )
+    .join('');
+
+  const eduHtml = (p.education || [])
+    .map(
+      (ed) => `
+        <div style="margin-bottom:12px;padding-left:12px;border-left:3px solid #0EA5E9;">
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+            <strong style="font-size:14px;color:#0B1B3B;">${esc(ed.degree)}</strong>
+            <span style="font-size:12px;color:#64748B;font-weight:600;">${esc(ed.period)}</span>
+          </div>
+          <div style="font-size:13px;color:#0369A1;font-weight:600;margin:2px 0;">${esc(ed.school)}${ed.grade ? ` &bull; ${esc(ed.grade)}` : ''}</div>
+          ${ed.notes ? `<p style="margin:3px 0 0;font-size:12.5px;color:#475569;">${esc(ed.notes)}</p>` : ''}
+        </div>
+      `
+    )
+    .join('');
+
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><title>${esc(p.name)} — Resume</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0B1B3B; margin: 0; padding: 32px; background: #F8FAFC; }
+  .sheet { max-width: 760px; margin: 0 auto; background: #fff; padding: 36px 40px; border-radius: 12px; box-shadow: 0 8px 28px rgba(11,27,59,0.08); }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: #1D4ED8; border-bottom: 1.5px solid #E2E8F0; padding-bottom: 5px; margin: 22px 0 12px; }
+  @media print { body { background: #fff; padding: 0; } .sheet { box-shadow: none; border-radius: 0; padding: 18px; } }
+</style></head>
+<body><div class="sheet">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;border-bottom:2px solid #1D4ED8;padding-bottom:16px;">
+    <div>
+      <h1 style="margin:0;font-size:28px;letter-spacing:-0.02em;">${esc(p.name)}</h1>
+      <div style="font-size:15px;color:#2563EB;font-weight:600;margin-top:4px;">${esc(p.headline)}</div>
+      <div style="font-size:12.5px;color:#64748B;margin-top:8px;">${esc(p.location)} &bull; ${esc(p.email)} &bull; Experience: ${esc(p.experience)}</div>
+    </div>
+    ${p.photoUrl ? `<img src="${esc(p.photoUrl)}" alt="${esc(p.name)}" style="width:68px;height:68px;border-radius:50%;object-fit:cover;border:3px solid #E0EEFF;" />` : ''}
+  </div>
+  <h2>Professional Summary</h2>
+  <p style="font-size:13.5px;line-height:1.65;color:#334155;margin:0;">${esc(p.bio)}</p>
+  <h2>Core Skills</h2>
+  <div>${skillsHtml || '<span style="color:#64748B;font-size:13px;">No skills added</span>'}</div>
+  <h2>Work Experience</h2>
+  ${expHtml || '<p style="color:#64748B;font-size:13px;">No experience added</p>'}
+  <h2>Education</h2>
+  ${eduHtml || '<p style="color:#64748B;font-size:13px;">No education added</p>'}
+</div></body></html>`;
+}
+
+function saveUploadedResumeFile(file) {
+  if (!file) return;
+  const allowedExt = /\.(pdf|doc|docx|txt)$/i;
+  if (!allowedExt.test(file.name)) {
+    showToast('Please upload a PDF, DOC, DOCX, or TXT file.', 'error');
+    return;
+  }
+  if (file.size > 3 * 1024 * 1024) {
+    showToast('Resume file must be under 3 MB.', 'error');
+    return;
+  }
+
+  const reader = new FileReader();
+  const isText = /\.txt$/i.test(file.name);
+  const replaced = Boolean(state.profile.resume?.dataUrl);
+
+  reader.onload = () => {
+    const today = new Date().toISOString().slice(0, 10);
+    state.profile.resumeName = file.name;
+    state.profile.resume = {
+      name: file.name,
+      type: file.type || (isText ? 'text/plain' : 'application/octet-stream'),
+      size: file.size,
+      uploadedAt: today,
+      dataUrl: isText ? '' : String(reader.result || ''),
+      textContent: isText ? String(reader.result || '') : '',
+    };
+    persist();
+    renderMain();
+    addNotification(`${replaced ? 'Replaced' : 'Uploaded'} resume: ${file.name}`, 'info');
+    showToast(`${replaced ? 'Resume replaced' : 'Resume uploaded'}: ${file.name}`);
+  };
+
+  if (isText) {
+    reader.readAsText(file);
+  } else {
+    reader.readAsDataURL(file);
+  }
+}
+
+function downloadActiveResume() {
+  const p = state.profile;
+  const r = p.resume;
+
+  if (r?.dataUrl) {
+    const a = document.createElement('a');
+    a.href = r.dataUrl;
+    a.download = r.name || p.resumeName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast(`Downloading ${r.name || p.resumeName}`);
+    return;
+  }
+
+  if (r?.textContent) {
+    const blob = new Blob([r.textContent], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = r.name || 'resume.txt';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast(`Downloading ${r.name}`);
+    return;
+  }
+
+  // Fallback: export polished printable HTML resume built from live profile
+  const html = buildResumeDocumentHtml(p);
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const safeName = (p.name || 'JOBORA_Candidate').replace(/[^a-z0-9]+/gi, '_');
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${safeName}_Resume.html`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  showToast('Downloaded formatted JOBORA resume (open & Print to PDF)');
+}
+
+function openResumePreviewModal() {
+  const p = state.profile;
+  const r = p.resume;
+  const isPdf = r?.dataUrl && (/\.pdf$/i.test(r.name || '') || r.type === 'application/pdf');
+  const isTxt = Boolean(r?.textContent);
+
+  let bodyHtml = '';
+  if (isPdf) {
+    bodyHtml = `
+      <div class="resume-pdf-frame-wrap">
+        <iframe src="${r.dataUrl}" title="Resume PDF preview" class="resume-pdf-iframe"></iframe>
+      </div>
+    `;
+  } else if (isTxt) {
+    bodyHtml = `<pre class="resume-text-preview">${esc(r.textContent)}</pre>`;
+  } else {
+    bodyHtml = `
+      ${
+        r?.dataUrl
+          ? `<div class="resume-docx-note">${icon('fileText', 15)} <span>Previewing live profile sheet for <strong>${esc(r.name)}</strong> (${esc(formatFileSize(r.size))}). Click <strong>Download</strong> to open the original Word file.</span></div>`
+          : ''
+      }
+      <div class="resume-sheet-preview">
+        <div class="rsp-header">
+          <div>
+            <h3>${esc(p.name)}</h3>
+            <div class="rsp-headline">${esc(p.headline)}</div>
+            <div class="rsp-contact">${esc(p.location)} &bull; ${esc(p.email)} &bull; ${esc(p.experience)}</div>
+          </div>
+          ${p.photoUrl ? `<img src="${esc(p.photoUrl)}" alt="${esc(p.name)}" class="rsp-photo" />` : `<div class="avatar-circle">${esc(getInitials(p.name))}</div>`}
+        </div>
+
+        <div class="rsp-section">
+          <h4>Summary</h4>
+          <p>${esc(p.bio)}</p>
+        </div>
+
+        <div class="rsp-section">
+          <h4>Skills</h4>
+          <div class="job-skills">${(p.skills || []).map((s) => `<span class="skill-chip matched">${esc(s)}</span>`).join('')}</div>
+        </div>
+
+        <div class="rsp-section">
+          <h4>Work Experience</h4>
+          ${(p.workHistory || [])
+            .map(
+              (e) => `
+                <div class="rsp-entry">
+                  <div class="rsp-entry-top"><strong>${esc(e.role)}</strong><span>${esc(e.period)}</span></div>
+                  <div class="rsp-entry-sub">${esc(e.company)}${e.location ? ` &bull; ${esc(e.location)}` : ''}</div>
+                  ${e.summary ? `<p>${esc(e.summary)}</p>` : ''}
+                </div>
+              `
+            )
+            .join('')}
+        </div>
+
+        <div class="rsp-section">
+          <h4>Education</h4>
+          ${(p.education || [])
+            .map(
+              (ed) => `
+                <div class="rsp-entry edu">
+                  <div class="rsp-entry-top"><strong>${esc(ed.degree)}</strong><span>${esc(ed.period)}</span></div>
+                  <div class="rsp-entry-sub">${esc(ed.school)}${ed.grade ? ` &bull; ${esc(ed.grade)}` : ''}</div>
+                  ${ed.notes ? `<p>${esc(ed.notes)}</p>` : ''}
+                </div>
+              `
+            )
+            .join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  openModal(`
+    <div class="modal-header">
+      <div>
+        <h2 id="modalTitle">Resume Preview</h2>
+        <p>${esc(p.resumeName)}${r?.size ? ` &bull; ${esc(formatFileSize(r.size))}` : ''}</p>
+      </div>
+      <button type="button" class="icon-btn" id="closeModalBtn" aria-label="Close preview">${icon('x', 18)}</button>
+    </div>
+    <div class="modal-body resume-preview-body">
+      ${bodyHtml}
+    </div>
+    <div class="modal-footer">
+      <label class="btn btn-outline" style="cursor:pointer;margin-right:auto;">
+        ${icon('upload', 15)} Replace File
+        <input type="file" id="modalResumeReplaceInput" accept=".pdf,.doc,.docx,.txt" class="hidden" />
+      </label>
+      <button type="button" class="btn btn-outline" id="cancelModalBtn">Close</button>
+      <button type="button" class="btn btn-primary" id="modalResumeDownloadBtn">${icon('download', 15)} Download</button>
+    </div>
+  `);
+
+  document.getElementById('appModal')?.classList.add('modal-wide');
+  document.getElementById('closeModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('cancelModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('modalResumeDownloadBtn')?.addEventListener('click', downloadActiveResume);
+  document.getElementById('modalResumeReplaceInput')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      closeModal();
+      saveUploadedResumeFile(file);
+    }
+  });
 }
 
 function openAddExperienceModal() {
@@ -2394,6 +2685,7 @@ function openModal(html) {
 function closeModal() {
   document.getElementById('modalOverlay')?.classList.add('hidden');
   document.getElementById('appModal')?.classList.add('hidden');
+  document.getElementById('appModal')?.classList.remove('modal-wide');
   const welcomeVisible = !document.getElementById('welcomeScreen')?.classList.contains('hidden');
   const loginVisible = !document.getElementById('loginPage')?.classList.contains('hidden');
   const registerVisible = !document.getElementById('registerPage')?.classList.contains('hidden');
@@ -2948,13 +3240,39 @@ function attachViewListeners() {
 
   document.getElementById('profileResumeInput')?.addEventListener('change', (e) => {
     const file = e.target.files?.[0];
-    if (file) {
-      state.profile.resumeName = file.name;
-      persist();
-      renderMain();
-      showToast(`Resume updated to ${file.name}`);
-    }
+    if (file) saveUploadedResumeFile(file);
   });
+
+  document.getElementById('previewResumeBtn')?.addEventListener('click', openResumePreviewModal);
+  document.getElementById('downloadResumeBtn')?.addEventListener('click', downloadActiveResume);
+  document.getElementById('removeResumeBtn')?.addEventListener('click', () => {
+    state.profile.resume = null;
+    state.profile.resumeName = `${(state.profile.name || 'Candidate').replace(/\s+/g, '_')}_Resume_2026.pdf`;
+    persist();
+    renderMain();
+    showToast('Uploaded resume removed — reverted to profile resume');
+  });
+
+  // Drag & Drop Resume Upload / Replacement
+  const dropzone = document.getElementById('resumeDropzone');
+  if (dropzone) {
+    ['dragenter', 'dragover'].forEach((evt) => {
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropzone.classList.add('is-dragover');
+      });
+    });
+    ['dragleave', 'drop'].forEach((evt) => {
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('is-dragover');
+      });
+    });
+    dropzone.addEventListener('drop', (e) => {
+      const file = e.dataTransfer?.files?.[0];
+      if (file) saveUploadedResumeFile(file);
+    });
+  }
 
   document.getElementById('profileForm')?.addEventListener('submit', (e) => {
     e.preventDefault();

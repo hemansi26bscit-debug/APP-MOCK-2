@@ -5762,3 +5762,241 @@ kbd {
   font-weight: 600;
   color: var(--slate-500);
 }
+
+/* ==========================================================================
+   Resume Upload, Preview, Download & Replacement Center
+   ========================================================================== */
+
+.resume-center {
+  border: 1.8px dashed rgba(37, 99, 235, 0.32);
+  border-radius: 16px;
+  background: linear-gradient(155deg, #F4F8FF 0%, #FFFFFF 100%);
+  padding: 18px 20px;
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.resume-center.is-dragover {
+  border-color: var(--blue-600);
+  background: #EFF6FF;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.14);
+}
+
+.resume-center-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.resume-icon.lg {
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+  background: var(--white);
+  border: 1px solid rgba(37, 99, 235, 0.16);
+}
+
+.resume-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--slate-500);
+  margin-top: 3px;
+}
+
+.resume-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.resume-drop-hint {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(37, 99, 235, 0.1);
+  font-size: 12px;
+  color: var(--slate-500);
+}
+
+/* Wide Resume Preview Modal */
+.modal.modal-wide {
+  width: min(820px, calc(100vw - 28px));
+}
+
+.resume-preview-body {
+  background: var(--slate-50);
+}
+
+.resume-pdf-frame-wrap {
+  width: 100%;
+  height: 62vh;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--slate-200);
+  background: var(--white);
+}
+
+.resume-pdf-iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+}
+
+.resume-text-preview {
+  margin: 0;
+  padding: 22px;
+  background: var(--white);
+  border: 1px solid var(--slate-200);
+  border-radius: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  color: var(--navy-900);
+  max-height: 62vh;
+  overflow-y: auto;
+}
+
+.resume-docx-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--ice-50);
+  border: 1px solid rgba(37, 99, 235, 0.18);
+  font-size: 13px;
+  color: var(--blue-700);
+  margin-bottom: 14px;
+}
+
+.resume-sheet-preview {
+  background: var(--white);
+  border: 1px solid var(--slate-200);
+  border-radius: 14px;
+  padding: 28px 32px;
+  box-shadow: var(--shadow-sm);
+}
+
+.rsp-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 2px solid var(--blue-600);
+}
+
+.rsp-header h3 {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--navy-950);
+}
+
+.rsp-headline {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--blue-600);
+  margin-top: 3px;
+}
+
+.rsp-contact {
+  font-size: 12.5px;
+  color: var(--slate-500);
+  margin-top: 6px;
+}
+
+.rsp-photo {
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 3px solid var(--ice-100);
+  flex-shrink: 0;
+}
+
+.rsp-section {
+  margin-top: 20px;
+}
+
+.rsp-section h4 {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--blue-700);
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--slate-200);
+  margin-bottom: 10px;
+}
+
+.rsp-section > p {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--slate-700);
+}
+
+.rsp-entry {
+  padding-left: 12px;
+  border-left: 3px solid var(--blue-500);
+  margin-bottom: 12px;
+}
+
+.rsp-entry.edu {
+  border-left-color: var(--sky-500);
+}
+
+.rsp-entry-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rsp-entry-top strong {
+  font-size: 14px;
+  color: var(--navy-900);
+}
+
+.rsp-entry-top span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--slate-500);
+}
+
+.rsp-entry-sub {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--blue-700);
+  margin-top: 2px;
+}
+
+.rsp-entry p {
+  font-size: 13px;
+  color: var(--slate-600);
+  margin-top: 4px;
+  line-height: 1.5;
+}
+
+@media (max-width: 600px) {
+  .resume-sheet-preview {
+    padding: 20px 18px;
+  }
+
+  .resume-action-row {
+    width: 100%;
+  }
+
+  .resume-action-row .btn,
+  .resume-action-row label {
+    flex: 1 1 auto;
+  }
+}
