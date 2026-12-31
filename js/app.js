@@ -18,6 +18,9 @@ import {
   RECRUITER_STAGES,
 } from './data.js';
 import { brandLogoSvg, icon } from './icons.js';
+import { createJoboraApi } from './api.js';
+import { dbSyncSnapshot, openDatabase } from './db.js';
+import { createSessionToken, getActiveSession, clearSession } from './auth.js';
 
 const STORAGE_KEY = 'jobora_state_v1';
 
@@ -233,32 +236,165 @@ const ui = {
   adminSearch: '',
 };
 
+let dbSyncTimer = null;
+
 function persist() {
+  const snapshot = {
+    mode: state.mode,
+    view: state.view,
+    hasEntered: state.hasEntered,
+    authUser: state.authUser,
+    recentSearches: state.recentSearches,
+    jobs: state.jobs,
+    companies: state.companies,
+    savedIds: state.savedIds,
+    followedCompanyIds: state.followedCompanyIds,
+    savedNotes: state.savedNotes,
+    applications: state.applications,
+    recruiterApplicants: state.recruiterApplicants,
+    interviews: state.interviews,
+    conversations: state.conversations,
+    notifications: state.notifications,
+    adminUsers: state.adminUsers,
+    reports: state.reports,
+    notifPrefs: state.notifPrefs,
+    profile: state.profile,
+  };
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      mode: state.mode,
-      view: state.view,
-      hasEntered: state.hasEntered,
-      authUser: state.authUser,
-      recentSearches: state.recentSearches,
-      jobs: state.jobs,
-      companies: state.companies,
-      savedIds: state.savedIds,
-      followedCompanyIds: state.followedCompanyIds,
-      savedNotes: state.savedNotes,
-      applications: state.applications,
-      recruiterApplicants: state.recruiterApplicants,
-      interviews: state.interviews,
-      conversations: state.conversations,
-      notifications: state.notifications,
-      adminUsers: state.adminUsers,
-      reports: state.reports,
-      notifPrefs: state.notifPrefs,
-      profile: state.profile,
-    }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
   } catch {
     // Storage quota or unavailable; ignore gracefully
   }
+  // Mirror asynchronously into IndexedDB database (debounced for smooth typing)
+  clearTimeout(dbSyncTimer);
+  dbSyncTimer = setTimeout(() => {
+    dbSyncSnapshot({
+      jobs: snapshot.jobs,
+      companies: snapshot.companies,
+      applications: snapshot.applications,
+      applicants: snapshot.recruiterApplicants,
+      interviews: snapshot.interviews,
+      conversations: snapshot.conversations,
+      notifications: snapshot.notifications,
+      adminUsers: snapshot.adminUsers,
+      reports: snapshot.reports,
+      profile: snapshot.profile,
+    }).catch(() => {});
+  }, 250);
+}
+
+// Unified REST-style API Layer exposed globally for inspection & future remote swap
+const api = createJoboraApi({
+  getState: () => state,
+  persist,
+});
+if (typeof window !== 'undefined') {
+  window.JOBORA_API = api;
+}
+
+function registerUserInAdminList({ name, email, role, location, verified = false }) {
+  if (!Array.isArray(state.adminUsers)) state.adminUsers = [];
+  const exists = state.adminUsers.some((u) => u.email?.toLowerCase() === email.toLowerCase());
+  if (!exists) {
+    state.adminUsers.unshift({
+      id: `usr-${Date.now()}`,
+      name,
+      initials: getInitials(name),
+      email,
+      role: role === 'recruiter' ? 'Employer' : 'Job Seeker',
+      location: location || 'Remote',
+      joined: new Date().toISOString().slice(0, 10),
+      verified,
+      status: 'Active',
+    });
+  }
+}
+
+async function openSystemStatusModal() {
+  const healthRes = await api.health();
+  const h = healthRes.data;
+  const session = getActiveSession();
+  const modules = [
+    'Blue & White Theme', 'Animated Splash Screen', 'Welcome Screen', 'Secure Login Page',
+    'Seeker & Employer Sign Up', 'Email & Mobile OTP', 'Job Seeker Dashboard', 'Keyword/Company/Loc Search',
+    'IT/Banking/Mkt/Eng/Health', '5 Multi-Facet Filters', 'Detailed Job Info Page', 'Candidate Profile & Photo',
+    'Resume Upload/Preview', 'Saved Jobs & Notes', 'Application Status Tracker', 'Employer Dashboard',
+    'Full Job Posting Form', 'Candidate Profile Viewer', 'Interview Scheduler (.ics)', 'Real-Time Chat (Cross-Tab)',
+    'Categorized Notifications', 'Company Profiles', 'Admin Governance Console', 'IndexedDB + Auth + API Layer',
+  ];
+
+  openModal(`
+    <div class="modal-header">
+      <div>
+        <h2 id="modalTitle">System Status &amp; Architecture</h2>
+        <p>Live connectivity for JOBORA’s database, authentication, API layer, and all 24 modules.</p>
+      </div>
+      <button type="button" class="icon-btn" id="closeModalBtn" aria-label="Close modal">${icon('x', 18)}</button>
+    </div>
+    <div class="modal-body">
+      <div class="sys-health-grid">
+        <div class="sys-card">
+          <span class="pill emerald">${icon('checkCircle', 12)} ${h.database.connected ? 'Connected' : 'Fallback'}</span>
+          <strong>Database Layer</strong>
+          <p>${esc(h.database.engine)} &bull; ${esc(h.database.name)} v${h.database.version}</p>
+        </div>
+        <div class="sys-card">
+          <span class="pill ${session ? 'emerald' : 'amber'}">${icon('lock', 12)} ${session ? 'Token Active' : 'Guest Mode'}</span>
+          <strong>Auth Session</strong>
+          <p>${session ? `Signed in (${esc(session.role)})` : 'Sign in for JWT session token'}</p>
+        </div>
+        <div class="sys-card">
+          <span class="pill blue">${icon('layers', 12)} ${api.meta.endpoints.length} Endpoints</span>
+          <strong>API Service</strong>
+          <p>Mode: ${esc(h.apiMode)} &bull; v${esc(api.meta.version)}</p>
+        </div>
+      </div>
+
+      <div class="drawer-section" style="margin-top:18px;margin-bottom:16px;">
+        <h3>Connected Record Counts</h3>
+        <div class="sys-counts-grid">
+          <div><strong>${h.counts.users}</strong><span>Users</span></div>
+          <div><strong>${h.counts.employers}</strong><span>Employers</span></div>
+          <div><strong>${h.counts.jobs}</strong><span>Jobs</span></div>
+          <div><strong>${h.counts.applications}</strong><span>Apps</span></div>
+          <div><strong>${h.counts.interviews}</strong><span>Interviews</span></div>
+          <div><strong>${h.counts.conversations}</strong><span>Chats</span></div>
+          <div><strong>${h.counts.notifications}</strong><span>Alerts</span></div>
+          <div><strong>${h.counts.reports}</strong><span>Reports</span></div>
+        </div>
+      </div>
+
+      <div class="drawer-section" style="margin-bottom:0;">
+        <h3>All 24 Connected Modules</h3>
+        <div class="sys-modules-grid">
+          ${modules.map((m, i) => `<span class="sys-mod-pill">${icon('check', 12)} <em>${i + 1}.</em> ${esc(m)}</span>`).join('')}
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-danger-ghost" id="resetAllDemoDataBtn" style="margin-right:auto;">Reset Demo Data</button>
+      <button type="button" class="btn btn-secondary" id="syncDbNowBtn">${icon('refresh', 14)} Sync DB Now</button>
+      <button type="button" class="btn btn-primary" id="cancelModalBtn">Close</button>
+    </div>
+  `);
+
+  document.getElementById('appModal')?.classList.add('modal-wide');
+  document.getElementById('closeModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('cancelModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('syncDbNowBtn')?.addEventListener('click', async () => {
+    const res = await api.syncDatabase();
+    showToast(`Synced ${res.data.collections} collections to ${res.data.engine}!`);
+  });
+  document.getElementById('resetAllDemoDataBtn')?.addEventListener('click', async () => {
+    await api.resetDatabase();
+    clearSession();
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+    window.location.reload();
+  });
 }
 
 function getCompany(companyId) {
@@ -7124,7 +7260,9 @@ document.getElementById('loginPageForm')?.addEventListener('submit', async (e) =
     email,
   };
   state.mode = activeRole;
-  state.view = activeRole === 'recruiter' ? 'recruiter' : 'discover';
+  state.view = activeRole === 'admin' ? 'admin' : activeRole === 'recruiter' ? 'recruiter' : 'discover';
+  registerUserInAdminList({ name: displayName, email, role: activeRole, location: state.profile.location, verified: Boolean(state.authUser?.verified) });
+  await createSessionToken(state.authUser);
   pwEl.value = '';
 
   closeLoginPage();
@@ -7407,6 +7545,8 @@ document.getElementById('seekerRegisterForm')?.addEventListener('submit', async 
   };
   state.mode = 'candidate';
   state.view = 'discover';
+  registerUserInAdminList({ name, email, role: 'candidate', location, verified: false });
+  await createSessionToken(state.authUser);
   persist();
 
   addNotification(`Welcome to JOBORA, ${name}! Job match scores are calibrated to your ${skills.length} skills.`, 'match');
@@ -7483,6 +7623,8 @@ document.getElementById('employerRegisterForm')?.addEventListener('submit', asyn
   };
   state.mode = 'recruiter';
   state.view = 'recruiter';
+  registerUserInAdminList({ name, email, role: 'recruiter', location, verified: false });
+  await createSessionToken(state.authUser);
   persist();
 
   addNotification(`${companyName} is now live on JOBORA! Post your first role from Recruiter Studio.`, 'posted');
@@ -7940,6 +8082,14 @@ document.getElementById('welcomeNavSignupBtn')?.addEventListener('click', () => 
 document.getElementById('openWelcomeBtn')?.addEventListener('click', () => showWelcomeScreen(true));
 document.getElementById('openLoginPageBtn')?.addEventListener('click', () => openLoginPage(false));
 document.getElementById('openRegisterPageBtn')?.addEventListener('click', () => openRegisterPage('seeker'));
+document.getElementById('openSystemStatusBtn')?.addEventListener('click', openSystemStatusModal);
+document.getElementById('logoutBtn')?.addEventListener('click', () => {
+  api.auth.logout();
+  state.hasEntered = false;
+  persist();
+  showWelcomeScreen(true);
+  showToast('Signed out securely — session token cleared');
+});
 document.getElementById('openOtpPageBtn')?.addEventListener('click', () => {
   openOtpPage({
     channel: 'email',
@@ -7959,7 +8109,10 @@ document.getElementById('replaySplashBtn')?.addEventListener('click', () => {
   playSplashScreen();
 });
 
-// Boot
+// Boot & initialize IndexedDB database sync
+openDatabase().then(() => {
+  api.syncDatabase().catch(() => {});
+});
 renderMain();
 populateWelcomeAssets();
 if (!state.hasEntered) {
