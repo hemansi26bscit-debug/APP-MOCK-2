@@ -4,6 +4,7 @@ import {
   INITIAL_APPLICATIONS,
   INITIAL_RECRUITER_APPLICANTS,
   INITIAL_INTERVIEWS,
+  INITIAL_CONVERSATIONS,
   INITIAL_NOTIFICATIONS,
   DEFAULT_PROFILE,
   CATEGORIES,
@@ -60,6 +61,7 @@ function loadState() {
     applications: structuredClone(INITIAL_APPLICATIONS),
     recruiterApplicants: structuredClone(INITIAL_RECRUITER_APPLICANTS),
     interviews: structuredClone(INITIAL_INTERVIEWS),
+    conversations: structuredClone(INITIAL_CONVERSATIONS),
     notifications: structuredClone(INITIAL_NOTIFICATIONS),
     profile: structuredClone(DEFAULT_PROFILE),
   };
@@ -122,6 +124,7 @@ function loadState() {
       applications: migratedApps,
       recruiterApplicants: migratedRecApplicants,
       interviews: Array.isArray(saved.interviews) ? saved.interviews : defaults.interviews,
+      conversations: Array.isArray(saved.conversations) ? saved.conversations : defaults.conversations,
       profile: {
         ...defaults.profile,
         ...(saved.profile || {}),
@@ -176,6 +179,11 @@ const ui = {
   empCandSearch: '',
   empJobFilter: 'All',
   empJobSearch: '',
+  // Real-time messaging state
+  activeConvId: 'conv-1',
+  msgSearch: '',
+  msgFilter: 'all',
+  typingConvId: null,
 };
 
 function persist() {
@@ -193,6 +201,7 @@ function persist() {
       applications: state.applications,
       recruiterApplicants: state.recruiterApplicants,
       interviews: state.interviews,
+      conversations: state.conversations,
       notifications: state.notifications,
       profile: state.profile,
     }));
@@ -335,16 +344,23 @@ function renderShell() {
   document.getElementById('modeCandidateBtn')?.classList.toggle('active', state.mode === 'candidate');
   document.getElementById('modeRecruiterBtn')?.classList.toggle('active', state.mode === 'recruiter');
 
+  const totalUnreadMessages = (state.conversations || []).reduce(
+    (sum, c) => sum + (state.mode === 'recruiter' ? c.unreadRecruiter || 0 : c.unreadCandidate || 0),
+    0
+  );
+
   const candidateNav = [
     { id: 'discover', label: 'Dashboard', icon: 'compass' },
     { id: 'search', label: 'Search Jobs', icon: 'search' },
     { id: 'saved', label: 'Saved', icon: 'bookmark', count: state.savedIds.length },
     { id: 'applications', label: 'Applications', icon: 'briefcase', count: state.applications.length },
+    { id: 'messages', label: 'Messages', icon: 'messageCircle', count: totalUnreadMessages },
     { id: 'companies', label: 'Companies', icon: 'building' },
   ];
 
   const recruiterNav = [
-    { id: 'recruiter', label: 'Recruiter Studio', icon: 'layers', count: state.recruiterApplicants.length },
+    { id: 'recruiter', label: 'Employer Hub', icon: 'layers', count: state.recruiterApplicants.length },
+    { id: 'messages', label: 'Messages', icon: 'messageCircle', count: totalUnreadMessages },
     { id: 'search', label: 'Search Jobs', icon: 'search' },
     { id: 'companies', label: 'Companies', icon: 'building' },
   ];
@@ -1676,7 +1692,8 @@ function renderApplicationsView() {
                           <span class="dot-sep"> &bull; </span>
                           <span>Resume: <strong>${esc(app.resumeName || state.profile.resumeName)}</strong></span>
                         </div>
-                        <div style="display:flex;gap:8px;">
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                          <button type="button" class="btn btn-sm btn-secondary" data-message-job="${esc(job.id)}">${icon('messageCircle', 14)} Message</button>
                           <button type="button" class="btn btn-sm btn-outline" data-open-job="${esc(job.id)}">View Role</button>
                           ${!isRejected && !isSelected ? `<button type="button" class="btn btn-sm btn-danger-ghost" data-withdraw-app="${esc(app.id)}">Withdraw</button>` : ''}
                         </div>
@@ -2031,8 +2048,11 @@ function openApplicantModal(candId, initialTab = 'application') {
     </div>
 
     <div class="modal-footer">
-      <button type="button" class="btn btn-outline" id="copyCandEmailBtn" style="margin-right:auto;">
+      <button type="button" class="btn btn-outline" id="copyCandEmailBtn">
         ${icon('mail', 15)} Copy Email
+      </button>
+      <button type="button" class="btn btn-secondary" id="msgCandModalBtn" style="margin-right:auto;">
+        ${icon('messageCircle', 15)} Message
       </button>
       <button type="button" class="btn btn-outline" id="cancelModalBtn">Close</button>
       <button type="button" class="btn btn-primary" id="saveCandReviewBtn">Save Update</button>
@@ -2048,6 +2068,10 @@ function openApplicantModal(candId, initialTab = 'application') {
   document.getElementById('copyCandEmailBtn')?.addEventListener('click', () => {
     navigator.clipboard?.writeText(prof.email || '').catch(() => {});
     showToast(`Copied ${prof.email}`);
+  });
+  document.getElementById('msgCandModalBtn')?.addEventListener('click', () => {
+    closeModal();
+    openConversationForCandidate(cand);
   });
 
   // Tab switching inside Candidate Viewer
@@ -3744,12 +3768,415 @@ function renderJobDetailView() {
   `;
 }
 
+// ============================================================================
+// Real-Time Messaging System (Employer ↔ Job Seeker)
+// Uses BroadcastChannel + storage events for instant cross-tab real-time sync
+// ============================================================================
+
+const chatChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('jobora_chat_v1') : null;
+let autoReplyTimerId = null;
+
+function formatNowTime() {
+  return new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+function getConversationPartner(conv) {
+  if (state.mode === 'recruiter') {
+    return {
+      name: conv.candidateName,
+      subtitle: `${conv.roleTitle} Applicant`,
+      initials: conv.candidateInitials || getInitials(conv.candidateName),
+      gradient: 'linear-gradient(135deg, #1E3A8A 0%, #3B82F6 100%)',
+    };
+  }
+  return {
+    name: conv.employerName,
+    subtitle: conv.employerTitle || conv.companyName,
+    initials: conv.companyInitials || getInitials(conv.companyName),
+    gradient: conv.companyGradient || 'linear-gradient(135deg, #1D4ED8 0%, #0EA5E9 100%)',
+  };
+}
+
+function markConversationRead(convId) {
+  const conv = (state.conversations || []).find((c) => c.id === convId);
+  if (!conv) return;
+  if (state.mode === 'recruiter') conv.unreadRecruiter = 0;
+  else conv.unreadCandidate = 0;
+  (conv.messages || []).forEach((m) => {
+    if (m.sender !== (state.mode === 'recruiter' ? 'recruiter' : 'candidate')) m.read = true;
+  });
+}
+
+function openConversationForJob(jobId) {
+  if (!Array.isArray(state.conversations)) state.conversations = [];
+  let conv = state.conversations.find((c) => c.jobId === jobId);
+  if (!conv) {
+    const job = state.jobs.find((j) => j.id === jobId);
+    const co = job ? getCompany(job.companyId) : state.companies[0];
+    conv = {
+      id: `conv-${Date.now()}`,
+      jobId,
+      employerName: `${co.name} Hiring Team`,
+      employerTitle: `${co.industry} • ${co.name}`,
+      companyName: co.name,
+      companyInitials: co.initials,
+      companyGradient: co.gradient,
+      candidateName: state.profile.name,
+      candidateInitials: getInitials(state.profile.name),
+      roleTitle: job?.title || 'Open Role',
+      online: true,
+      unreadCandidate: 0,
+      unreadRecruiter: 0,
+      messages: [
+        {
+          id: `m-${Date.now()}`,
+          sender: 'recruiter',
+          text: `Hi ${state.profile.name.split(' ')[0]}! Feel free to message us anytime regarding the ${job?.title || 'role'} at ${co.name}.`,
+          time: formatNowTime(),
+          read: true,
+        },
+      ],
+    };
+    state.conversations.unshift(conv);
+  }
+  ui.activeConvId = conv.id;
+  markConversationRead(conv.id);
+  persist();
+  navigate('messages');
+}
+
+function openConversationForCandidate(cand) {
+  if (!Array.isArray(state.conversations)) state.conversations = [];
+  let conv = state.conversations.find((c) => c.jobId === cand.jobId && c.candidateName === cand.name);
+  if (!conv) {
+    const job = state.jobs.find((j) => j.id === cand.jobId);
+    const co = job ? getCompany(job.companyId) : state.companies[0];
+    conv = {
+      id: `conv-${Date.now()}`,
+      jobId: cand.jobId,
+      employerName: state.profile.name,
+      employerTitle: `Hiring Lead • ${co.name}`,
+      companyName: co.name,
+      companyInitials: co.initials,
+      companyGradient: co.gradient,
+      candidateName: cand.name,
+      candidateInitials: cand.initials || getInitials(cand.name),
+      roleTitle: cand.role,
+      online: true,
+      unreadCandidate: 0,
+      unreadRecruiter: 0,
+      messages: [],
+    };
+    state.conversations.unshift(conv);
+  }
+  ui.activeConvId = conv.id;
+  markConversationRead(conv.id);
+  persist();
+  navigate('messages');
+}
+
+function sendChatMessage(text) {
+  const clean = text.trim();
+  if (!clean) return;
+  const conv = (state.conversations || []).find((c) => c.id === ui.activeConvId);
+  if (!conv) return;
+
+  const senderRole = state.mode === 'recruiter' ? 'recruiter' : 'candidate';
+  const msg = {
+    id: `m-${Date.now()}`,
+    sender: senderRole,
+    text: clean,
+    time: formatNowTime(),
+    read: false,
+  };
+
+  conv.messages.push(msg);
+  if (senderRole === 'recruiter') conv.unreadCandidate = (conv.unreadCandidate || 0) + 1;
+  else conv.unreadRecruiter = (conv.unreadRecruiter || 0) + 1;
+
+  // Move active thread to top
+  state.conversations = [conv, ...state.conversations.filter((c) => c.id !== conv.id)];
+  persist();
+
+  // Broadcast immediately to other open JOBORA tabs for true real-time sync
+  try {
+    chatChannel?.postMessage({ type: 'new_message', convId: conv.id, message: msg, senderRole });
+  } catch {
+    // Ignore if unavailable
+  }
+
+  renderMain();
+  scrollChatToBottom();
+
+  // Simulated thoughtful reply when chatting solo (so live demo feels responsive!)
+  clearTimeout(autoReplyTimerId);
+  ui.typingConvId = conv.id;
+  setTimeout(() => {
+    if (state.view === 'messages' && ui.activeConvId === conv.id && ui.typingConvId === conv.id) {
+      renderMain();
+      scrollChatToBottom();
+    }
+  }, 450);
+
+  autoReplyTimerId = setTimeout(() => {
+    ui.typingConvId = null;
+    const replyText =
+      senderRole === 'recruiter'
+        ? `Thanks for the update! Looking forward to connecting about the ${conv.roleTitle} role.`
+        : `Got your message — thank you! Our hiring team has noted this for the ${conv.roleTitle} role and will follow up shortly.`;
+    const reply = {
+      id: `m-${Date.now()}`,
+      sender: senderRole === 'recruiter' ? 'candidate' : 'recruiter',
+      text: replyText,
+      time: formatNowTime(),
+      read: true,
+    };
+    msg.read = true;
+    const liveConv = (state.conversations || []).find((c) => c.id === conv.id);
+    if (liveConv) {
+      liveConv.messages.push(reply);
+      if (state.view !== 'messages' || ui.activeConvId !== conv.id) {
+        if (senderRole === 'recruiter') liveConv.unreadRecruiter = (liveConv.unreadRecruiter || 0) + 1;
+        else liveConv.unreadCandidate = (liveConv.unreadCandidate || 0) + 1;
+      }
+      persist();
+      renderMain();
+      scrollChatToBottom();
+    }
+  }, 1900);
+}
+
+function scrollChatToBottom() {
+  const stream = document.getElementById('chatStream');
+  if (stream) stream.scrollTop = stream.scrollHeight;
+}
+
+if (chatChannel) {
+  chatChannel.addEventListener('message', (evt) => {
+    if (evt.data?.type === 'new_message') {
+      try {
+        const fresh = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        if (Array.isArray(fresh.conversations)) {
+          state.conversations = fresh.conversations;
+          clearTimeout(autoReplyTimerId);
+          ui.typingConvId = null;
+          if (state.view === 'messages' && ui.activeConvId === evt.data.convId) {
+            markConversationRead(evt.data.convId);
+            persist();
+          }
+          renderMain();
+          scrollChatToBottom();
+          showToast('New message received');
+        }
+      } catch {
+        // Ignore parse error
+      }
+    }
+  });
+}
+
+window.addEventListener('storage', (evt) => {
+  if (evt.key === STORAGE_KEY && evt.newValue) {
+    try {
+      const fresh = JSON.parse(evt.newValue);
+      if (Array.isArray(fresh.conversations)) {
+        state.conversations = fresh.conversations;
+        if (state.view === 'messages') {
+          renderMain();
+          scrollChatToBottom();
+        } else {
+          renderShell();
+        }
+      }
+    } catch {
+      // Ignore
+    }
+  }
+});
+
+function renderMessagesView() {
+  const convs = state.conversations || [];
+  const q = ui.msgSearch.trim().toLowerCase();
+  const isRec = state.mode === 'recruiter';
+
+  const filtered = convs.filter((c) => {
+    const unread = isRec ? c.unreadRecruiter || 0 : c.unreadCandidate || 0;
+    if (ui.msgFilter === 'unread' && unread === 0) return false;
+    if (q) {
+      const partner = getConversationPartner(c);
+      const hay = `${partner.name} ${c.companyName} ${c.roleTitle} ${(c.messages || []).map((m) => m.text).join(' ')}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  let active = convs.find((c) => c.id === ui.activeConvId) || filtered[0] || convs[0] || null;
+  if (active) {
+    ui.activeConvId = active.id;
+    markConversationRead(active.id);
+  }
+
+  const quickReplies = isRec
+    ? ['We’d love to schedule an interview!', 'Could you share your portfolio link?', 'Thanks for applying — reviewing now.']
+    : ['Thank you for reaching out!', 'I’m available for an interview tomorrow.', 'I’ve attached my latest resume.'];
+
+  const activePartner = active ? getConversationPartner(active) : null;
+  const senderRole = isRec ? 'recruiter' : 'candidate';
+
+  return `
+    <div class="page-header" style="padding:22px 0 18px;margin-bottom:18px;">
+      <div class="container page-header-inner">
+        <div>
+          <div class="page-eyebrow">${icon('messageCircle', 12)} Real-Time Chat</div>
+          <h1>Messages</h1>
+          <p>${isRec ? 'Connect directly with shortlisted candidates in real time.' : 'Message employers, coordinate interviews, and stay updated instantly.'}</p>
+        </div>
+        <span class="pill emerald">${icon('checkCircle', 13)} Live Sync Active</span>
+      </div>
+    </div>
+
+    <section class="container">
+      <div class="chat-shell">
+        <!-- Left Conversations List -->
+        <aside class="chat-sidebar">
+          <div class="chat-sidebar-head">
+            <div class="saved-search-wrap" style="padding:7px 11px;">
+              ${icon('search', 15)}
+              <input type="text" id="msgSearchInput" placeholder="Search conversations…" value="${esc(ui.msgSearch)}" autocomplete="off" />
+            </div>
+            <div class="chat-filter-pills">
+              <button type="button" class="tab-btn ${ui.msgFilter === 'all' ? 'active' : ''}" data-msg-filter="all" style="padding:5px 12px;font-size:12px;">All</button>
+              <button type="button" class="tab-btn ${ui.msgFilter === 'unread' ? 'active' : ''}" data-msg-filter="unread" style="padding:5px 12px;font-size:12px;">Unread</button>
+            </div>
+          </div>
+
+          <div class="chat-conv-list">
+            ${
+              filtered.length > 0
+                ? filtered
+                    .map((c) => {
+                      const p = getConversationPartner(c);
+                      const last = (c.messages || [])[c.messages.length - 1];
+                      const unread = isRec ? c.unreadRecruiter || 0 : c.unreadCandidate || 0;
+                      return `
+                        <button type="button" class="chat-conv-item ${active?.id === c.id ? 'active' : ''}" data-select-conv="${esc(c.id)}">
+                          <span class="chat-av-wrap">
+                            <span class="company-logo" style="width:42px;height:42px;font-size:13px;border-radius:12px;background:${p.gradient}">${esc(p.initials)}</span>
+                            ${c.online ? `<span class="chat-online-dot"></span>` : ''}
+                          </span>
+                          <span class="chat-conv-copy">
+                            <span class="chat-conv-top">
+                              <strong>${esc(p.name)}</strong>
+                              <span class="chat-time">${esc(last?.time || '')}</span>
+                            </span>
+                            <span class="chat-conv-role">${esc(c.roleTitle)}</span>
+                            <span class="chat-conv-preview">
+                              <span>${esc(last?.text || 'No messages yet')}</span>
+                              ${unread > 0 ? `<span class="nav-badge">${unread}</span>` : ''}
+                            </span>
+                          </span>
+                        </button>
+                      `;
+                    })
+                    .join('')
+                : `<div style="padding:26px 16px;text-align:center;color:#64748B;font-size:13px;">No conversations found.</div>`
+            }
+          </div>
+        </aside>
+
+        <!-- Right Active Chat Window -->
+        <div class="chat-main">
+          ${
+            active && activePartner
+              ? `
+                <div class="chat-header">
+                  <div class="cand-cell">
+                    <span class="chat-av-wrap">
+                      <span class="company-logo" style="width:42px;height:42px;font-size:13px;border-radius:12px;background:${activePartner.gradient}">${esc(activePartner.initials)}</span>
+                      ${active.online ? `<span class="chat-online-dot"></span>` : ''}
+                    </span>
+                    <div>
+                      <strong>${esc(activePartner.name)}</strong>
+                      <div class="cand-sub">${active.online ? '<span style="color:#059669;font-weight:600;">Online</span> &bull; ' : ''}${esc(activePartner.subtitle)}</div>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    ${active.jobId ? `<button type="button" class="btn btn-sm btn-outline" data-open-job="${esc(active.jobId)}">View Job</button>` : ''}
+                    ${isRec ? `<button type="button" class="btn btn-sm btn-secondary" id="chatScheduleBtn">${icon('calendar', 14)} Interview</button>` : ''}
+                  </div>
+                </div>
+
+                <div class="chat-stream" id="chatStream">
+                  <div class="chat-date-divider"><span>Today • Encrypted Conversation</span></div>
+                  ${(active.messages || [])
+                    .map((m) => {
+                      const isMine = m.sender === senderRole;
+                      return `
+                        <div class="chat-bubble-row ${isMine ? 'mine' : 'theirs'}">
+                          <div class="chat-bubble ${isMine ? 'mine' : 'theirs'}">
+                            <p>${esc(m.text)}</p>
+                            <div class="chat-bubble-meta">
+                              <span>${esc(m.time)}</span>
+                              ${isMine ? `<span class="chat-read ${m.read ? 'read' : ''}">${icon(m.read ? 'checkDouble' : 'check', 13)}</span>` : ''}
+                            </div>
+                          </div>
+                        </div>
+                      `;
+                    })
+                    .join('')}
+                  ${
+                    ui.typingConvId === active.id
+                      ? `
+                        <div class="chat-bubble-row theirs">
+                          <div class="chat-bubble theirs typing">
+                            <span class="typing-dots"><i></i><i></i><i></i></span>
+                          </div>
+                        </div>
+                      `
+                      : ''
+                  }
+                </div>
+
+                <div class="chat-quick-row">
+                  ${quickReplies
+                    .map((qText) => `<button type="button" class="quick-chip" data-quick-reply="${esc(qText)}">${esc(qText)}</button>`)
+                    .join('')}
+                </div>
+
+                <form class="chat-composer" id="chatComposerForm">
+                  <button type="button" class="icon-btn" id="chatAttachResumeBtn" title="Attach your resume filename">
+                    ${icon('paperclip', 17)}
+                  </button>
+                  <input type="text" id="chatMessageInput" class="text-input" placeholder="Write a message… (press Enter to send)" autocomplete="off" />
+                  <button type="submit" class="btn btn-primary chat-send-btn">
+                    ${icon('send', 16)} <span>Send</span>
+                  </button>
+                </form>
+              `
+              : `
+                <div class="empty-state" style="margin:auto;border:none;background:transparent;">
+                  <div class="empty-icon">${icon('messageCircle', 28)}</div>
+                  <h3>Select a conversation</h3>
+                  <p>Choose a chat from the left or click Message on any application or candidate card.</p>
+                </div>
+              `
+          }
+        </div>
+      </div>
+    </section>
+  `;
+}
+
 function renderMain() {
   renderShell();
   const main = document.getElementById('mainContent');
   if (!main) return;
 
   switch (state.view) {
+    case 'messages':
+      main.innerHTML = renderMessagesView();
+      setTimeout(scrollChatToBottom, 20);
+      break;
     case 'job-detail':
       main.innerHTML = renderJobDetailView();
       break;
@@ -4525,6 +4952,44 @@ function attachViewListeners() {
     renderMain();
   });
 
+  // Messages view listeners
+  const msgSearch = document.getElementById('msgSearchInput');
+  if (msgSearch) {
+    let mt;
+    msgSearch.addEventListener('input', (e) => {
+      ui.msgSearch = e.target.value;
+      clearTimeout(mt);
+      mt = setTimeout(() => {
+        const caret = e.target.selectionStart;
+        renderMain();
+        const next = document.getElementById('msgSearchInput');
+        if (next) {
+          next.focus();
+          next.setSelectionRange(caret, caret);
+        }
+      }, 200);
+    });
+  }
+
+  document.getElementById('chatComposerForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = document.getElementById('chatMessageInput');
+    if (!input) return;
+    const text = input.value;
+    input.value = '';
+    sendChatMessage(text);
+  });
+
+  document.getElementById('chatAttachResumeBtn')?.addEventListener('click', () => {
+    sendChatMessage(`📎 Attached Resume: ${state.profile.resumeName}`);
+  });
+
+  document.getElementById('chatScheduleBtn')?.addEventListener('click', () => {
+    const conv = (state.conversations || []).find((c) => c.id === ui.activeConvId);
+    const cand = conv ? state.recruiterApplicants.find((a) => a.jobId === conv.jobId || a.name === conv.candidateName) : null;
+    openScheduleInterviewModal(cand?.id || null);
+  });
+
   // Recruiter Studio / Employer Dashboard
   document.getElementById('openPostJobBtn')?.addEventListener('click', openPostJobModal);
   document.getElementById('openPostJobBtnSecondary')?.addEventListener('click', openPostJobModal);
@@ -4753,6 +5218,37 @@ document.addEventListener('click', (e) => {
     persist();
     renderMain();
     showToast('Application withdrawn');
+    return;
+  }
+
+  // Messaging actions
+  const selectConvEl = target.closest('[data-select-conv]');
+  if (selectConvEl) {
+    ui.activeConvId = selectConvEl.dataset.selectConv;
+    markConversationRead(ui.activeConvId);
+    persist();
+    renderMain();
+    scrollChatToBottom();
+    return;
+  }
+
+  const msgFilterEl = target.closest('[data-msg-filter]');
+  if (msgFilterEl) {
+    ui.msgFilter = msgFilterEl.dataset.msgFilter;
+    renderMain();
+    return;
+  }
+
+  const quickReplyEl = target.closest('[data-quick-reply]');
+  if (quickReplyEl) {
+    sendChatMessage(quickReplyEl.dataset.quickReply);
+    return;
+  }
+
+  const msgJobEl = target.closest('[data-message-job]');
+  if (msgJobEl) {
+    e.stopPropagation();
+    openConversationForJob(msgJobEl.dataset.messageJob);
     return;
   }
 

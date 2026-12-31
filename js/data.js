@@ -841,6 +841,95 @@ export const INITIAL_INTERVIEWS = [
   },
 ];
 
+export const INITIAL_CONVERSATIONS = [
+  {
+    id: 'conv-1',
+    jobId: 'job-101',
+    employerName: 'Anand Kulkarni',
+    employerTitle: 'VP Engineering • Cloudwave Systems',
+    companyName: 'Cloudwave Systems',
+    companyInitials: 'CW',
+    companyGradient: 'linear-gradient(135deg, #1D4ED8 0%, #38BDF8 100%)',
+    candidateName: 'Aarav Mehta',
+    candidateInitials: 'AM',
+    roleTitle: 'Senior Frontend Engineer',
+    online: true,
+    unreadCandidate: 1,
+    unreadRecruiter: 0,
+    messages: [
+      {
+        id: 'm-1',
+        sender: 'recruiter',
+        text: 'Hi! Thanks for applying to Senior Frontend Engineer at Cloudwave Systems. We really enjoyed your design systems portfolio.',
+        time: '10:14 AM',
+        read: true,
+      },
+      {
+        id: 'm-2',
+        sender: 'candidate',
+        text: 'Thank you so much, Anand! I’m really excited about Cloudwave’s telemetry console.',
+        time: '10:21 AM',
+        read: true,
+      },
+      {
+        id: 'm-3',
+        sender: 'recruiter',
+        text: 'Great — you’ve been shortlisted! Your technical interview is scheduled for Jan 2 at 3:00 PM IST. Feel free to drop any questions here.',
+        time: '10:28 AM',
+        read: false,
+      },
+    ],
+  },
+  {
+    id: 'conv-2',
+    jobId: 'job-102',
+    employerName: 'Maya Lin',
+    employerTitle: 'Design Director • Lumina Studio',
+    companyName: 'Lumina Studio',
+    companyInitials: 'LS',
+    companyGradient: 'linear-gradient(135deg, #0284C7 0%, #3B82F6 100%)',
+    candidateName: 'Sophia Chen',
+    candidateInitials: 'SC',
+    roleTitle: 'Lead Product Designer',
+    online: true,
+    unreadCandidate: 1,
+    unreadRecruiter: 0,
+    messages: [
+      {
+        id: 'm-4',
+        sender: 'recruiter',
+        text: 'Congratulations! The team was unanimously impressed and you’ve been Selected for Lead Product Designer at Lumina Studio 🎉',
+        time: 'Yesterday',
+        read: false,
+      },
+    ],
+  },
+  {
+    id: 'conv-3',
+    jobId: 'job-104',
+    employerName: 'Meera Joshi',
+    employerTitle: 'Engineering Manager • FinPulse Capital',
+    companyName: 'FinPulse Capital',
+    companyInitials: 'FP',
+    companyGradient: 'linear-gradient(135deg, #0F3D8A 0%, #2563EB 100%)',
+    candidateName: 'Rohan Kapoor',
+    candidateInitials: 'RK',
+    roleTitle: 'Full Stack Developer',
+    online: false,
+    unreadCandidate: 0,
+    unreadRecruiter: 1,
+    messages: [
+      {
+        id: 'm-5',
+        sender: 'candidate',
+        text: 'Hi Meera, I’ve attached my updated resume and PostgreSQL project summary ahead of our discussion.',
+        time: 'Yesterday',
+        read: false,
+      },
+    ],
+  },
+];
+
 export const INITIAL_NOTIFICATIONS = [
   {
     id: 'n1',
