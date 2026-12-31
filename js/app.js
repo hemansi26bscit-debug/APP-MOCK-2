@@ -41,9 +41,13 @@ function formatDaysAgo(days) {
 function loadState() {
   const defaults = {
     mode: 'candidate', // 'candidate' | 'recruiter'
-    view: 'discover', // 'discover' | 'saved' | 'applications' | 'companies' | 'profile' | 'recruiter'
+    view: 'discover', // 'discover' | 'search' | 'saved' | 'applications' | 'companies' | 'profile' | 'recruiter'
     hasEntered: false,
     authUser: null,
+    recentSearches: [
+      { keyword: 'React', company: '', location: 'Remote' },
+      { keyword: 'Designer', company: 'Lumina Studio', location: '' },
+    ],
     jobs: structuredClone(INITIAL_JOBS),
     companies: structuredClone(INITIAL_COMPANIES),
     savedIds: ['job-103', 'job-107'],
@@ -83,6 +87,15 @@ const ui = {
   recruiterStageFilter: 'All',
   mobileFiltersOpen: false,
   drawerJobId: null,
+  // Dedicated Job Search page state
+  advKeyword: '',
+  advCompany: '',
+  advLocation: '',
+  advWorkMode: 'All',
+  advExperience: 'All',
+  advJobType: 'All',
+  advSort: 'relevant',
+  kbdIndex: -1,
 };
 
 function persist() {
@@ -92,6 +105,7 @@ function persist() {
       view: state.view,
       hasEntered: state.hasEntered,
       authUser: state.authUser,
+      recentSearches: state.recentSearches,
       jobs: state.jobs,
       companies: state.companies,
       savedIds: state.savedIds,
@@ -231,16 +245,16 @@ function renderShell() {
   document.getElementById('modeRecruiterBtn')?.classList.toggle('active', state.mode === 'recruiter');
 
   const candidateNav = [
-    { id: 'discover', label: 'Find Jobs', icon: 'compass' },
+    { id: 'discover', label: 'Dashboard', icon: 'compass' },
+    { id: 'search', label: 'Search Jobs', icon: 'search' },
     { id: 'saved', label: 'Saved', icon: 'bookmark', count: state.savedIds.length },
     { id: 'applications', label: 'Applications', icon: 'briefcase', count: state.applications.length },
     { id: 'companies', label: 'Companies', icon: 'building' },
-    { id: 'profile', label: 'Profile', icon: 'user' },
   ];
 
   const recruiterNav = [
     { id: 'recruiter', label: 'Recruiter Studio', icon: 'layers', count: state.recruiterApplicants.length },
-    { id: 'discover', label: 'Live Job Board', icon: 'compass' },
+    { id: 'search', label: 'Search Jobs', icon: 'search' },
     { id: 'companies', label: 'Companies', icon: 'building' },
   ];
 
@@ -263,13 +277,21 @@ function renderShell() {
 
   const mobileNav = document.getElementById('mobileNav');
   if (mobileNav) {
-    const mItems = state.mode === 'recruiter' ? recruiterNav : candidateNav.slice(0, 5);
+    const mItems = state.mode === 'recruiter'
+      ? recruiterNav
+      : [
+          { id: 'discover', label: 'Home', icon: 'compass' },
+          { id: 'search', label: 'Search', icon: 'search' },
+          { id: 'saved', label: 'Saved', icon: 'bookmark' },
+          { id: 'applications', label: 'Apps', icon: 'briefcase' },
+          { id: 'profile', label: 'Profile', icon: 'user' },
+        ];
     mobileNav.innerHTML = mItems
       .map(
         (item) => `
           <button type="button" class="mobile-nav-btn ${state.view === item.id ? 'active' : ''}" data-nav="${item.id}">
             ${icon(item.icon, 19)}
-            <span>${esc(item.id === 'discover' ? 'Jobs' : item.id === 'recruiter' ? 'Studio' : item.label)}</span>
+            <span>${esc(item.label)}</span>
           </button>
         `
       )
@@ -1236,12 +1258,268 @@ function renderProfileView() {
 // Main View Router
 // ============================================================================
 
+// ============================================================================
+// Dedicated Job Search Page (Keyword, Company & Location + Keyboard Nav)
+// ============================================================================
+
+function getAdvancedSearchResults() {
+  const kw = ui.advKeyword.trim().toLowerCase();
+  const co = ui.advCompany.trim().toLowerCase();
+  const loc = ui.advLocation.trim().toLowerCase();
+
+  let list = state.jobs.filter((job) => {
+    const company = getCompany(job.companyId);
+    if (ui.advWorkMode !== 'All' && job.workMode !== ui.advWorkMode) return false;
+    if (ui.advExperience !== 'All' && job.experience !== ui.advExperience) return false;
+    if (ui.advJobType !== 'All' && job.type !== ui.advJobType) return false;
+
+    if (kw) {
+      const kwHay = [
+        job.title,
+        job.category,
+        job.summary,
+        ...(job.skills || []),
+        ...(job.requirements || []),
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!kwHay.includes(kw)) return false;
+    }
+
+    if (co) {
+      const coHay = `${company.name} ${company.industry}`.toLowerCase();
+      if (!coHay.includes(co)) return false;
+    }
+
+    if (loc) {
+      const locHay = `${job.location} ${job.workMode}`.toLowerCase();
+      if (!locHay.includes(loc)) return false;
+    }
+
+    return true;
+  });
+
+  if (ui.advSort === 'salary') {
+    list = list.sort((a, b) => b.salaryMax - a.salaryMax);
+  } else if (ui.advSort === 'newest') {
+    list = list.sort((a, b) => a.postedDaysAgo - b.postedDaysAgo);
+  } else {
+    list = list.sort((a, b) => (computeMatch(b) + (b.featured ? 4 : 0)) - (computeMatch(a) + (a.featured ? 4 : 0)));
+  }
+
+  return list;
+}
+
+function recordRecentSearch() {
+  const entry = {
+    keyword: ui.advKeyword.trim(),
+    company: ui.advCompany.trim(),
+    location: ui.advLocation.trim(),
+  };
+  if (!entry.keyword && !entry.company && !entry.location) return;
+
+  const key = JSON.stringify(entry).toLowerCase();
+  const existing = (state.recentSearches || []).filter(
+    (item) => JSON.stringify(item).toLowerCase() !== key
+  );
+  state.recentSearches = [entry, ...existing].slice(0, 5);
+  persist();
+}
+
+function renderSearchView() {
+  const results = getAdvancedSearchResults();
+  const uniqueLocations = Array.from(
+    new Set(['Remote', ...state.jobs.map((j) => j.location)])
+  ).sort();
+  const jobTypes = ['All', 'Full-time', 'Contract', 'Internship'];
+
+  const activeChips = [];
+  if (ui.advKeyword.trim()) activeChips.push({ key: 'advKeyword', label: `Keyword: ${ui.advKeyword.trim()}` });
+  if (ui.advCompany.trim()) activeChips.push({ key: 'advCompany', label: `Company: ${ui.advCompany.trim()}` });
+  if (ui.advLocation.trim()) activeChips.push({ key: 'advLocation', label: `Location: ${ui.advLocation.trim()}` });
+  if (ui.advWorkMode !== 'All') activeChips.push({ key: 'advWorkMode', label: ui.advWorkMode });
+  if (ui.advExperience !== 'All') activeChips.push({ key: 'advExperience', label: ui.advExperience });
+  if (ui.advJobType !== 'All') activeChips.push({ key: 'advJobType', label: ui.advJobType });
+
+  const safeKbdIdx = ui.kbdIndex >= 0 && ui.kbdIndex < results.length ? ui.kbdIndex : -1;
+
+  return `
+    <section class="search-page-hero">
+      <div class="hero-bg-grid" aria-hidden="true"></div>
+      <div class="container search-page-hero-inner">
+        <div class="page-eyebrow">${icon('search', 12)} Smart Job Search</div>
+        <h1>Search by keyword, company &amp; location</h1>
+        <p>Pinpoint your ideal role in seconds with autocomplete suggestions and full keyboard navigation.</p>
+
+        <form class="adv-search-bar" id="advSearchForm" role="search">
+          <div class="adv-field">
+            <label for="advKeywordInput">${icon('search', 14)} Keyword</label>
+            <input type="text" id="advKeywordInput" placeholder="Title, skill, or role (e.g. React)" value="${esc(ui.advKeyword)}" autocomplete="off" />
+          </div>
+
+          <div class="adv-field">
+            <label for="advCompanyInput">${icon('building', 14)} Company</label>
+            <input type="text" id="advCompanyInput" list="companySuggestions" placeholder="Any company (e.g. Cloudwave)" value="${esc(ui.advCompany)}" autocomplete="off" />
+            <datalist id="companySuggestions">
+              ${state.companies.map((c) => `<option value="${esc(c.name)}"></option>`).join('')}
+            </datalist>
+          </div>
+
+          <div class="adv-field">
+            <label for="advLocationInput">${icon('mapPin', 14)} Location</label>
+            <input type="text" id="advLocationInput" list="locationSuggestions" placeholder="City or Remote" value="${esc(ui.advLocation)}" autocomplete="off" />
+            <datalist id="locationSuggestions">
+              ${uniqueLocations.map((loc) => `<option value="${esc(loc)}"></option>`).join('')}
+            </datalist>
+          </div>
+
+          <div class="adv-search-actions">
+            <button type="submit" class="btn btn-primary adv-submit-btn">
+              ${icon('search', 16)} Search
+            </button>
+          </div>
+        </form>
+
+        <!-- Keyboard Shortcut Hint Strip -->
+        <div class="kbd-hint-bar" aria-label="Keyboard shortcuts">
+          <span><kbd>/</kbd> or <kbd>Ctrl+K</kbd> Focus keyword</span>
+          <span><kbd>↑</kbd> <kbd>↓</kbd> Browse results</span>
+          <span><kbd>Enter</kbd> Open role</span>
+          <span><kbd>S</kbd> Save role</span>
+          <span><kbd>Esc</kbd> Clear focus</span>
+        </div>
+
+        ${
+          (state.recentSearches || []).length > 0
+            ? `
+              <div class="recent-searches-row">
+                <span class="recent-label">${icon('clock', 13)} Recent:</span>
+                ${state.recentSearches
+                  .map((rs, i) => {
+                    const parts = [rs.keyword, rs.company, rs.location].filter(Boolean);
+                    return `<button type="button" class="recent-chip" data-apply-recent="${i}">${esc(parts.join(' • '))}</button>`;
+                  })
+                  .join('')}
+                <button type="button" class="link-btn" id="clearRecentSearchesBtn">Clear</button>
+              </div>
+            `
+            : ''
+        }
+      </div>
+    </section>
+
+    <section class="container search-page-body">
+      <!-- Compact Inline Filter Controls -->
+      <div class="adv-filter-bar">
+        <div class="adv-filter-group">
+          <label for="advWorkModeSel">Work Mode</label>
+          <select id="advWorkModeSel" class="select-input">
+            ${WORK_MODES.map((m) => `<option value="${esc(m)}" ${ui.advWorkMode === m ? 'selected' : ''}>${esc(m === 'All' ? 'Any mode' : m)}</option>`).join('')}
+          </select>
+        </div>
+
+        <div class="adv-filter-group">
+          <label for="advExpSel">Experience</label>
+          <select id="advExpSel" class="select-input">
+            ${EXPERIENCE_LEVELS.map((e) => `<option value="${esc(e)}" ${ui.advExperience === e ? 'selected' : ''}>${esc(e === 'All' ? 'All levels' : e)}</option>`).join('')}
+          </select>
+        </div>
+
+        <div class="adv-filter-group">
+          <label for="advTypeSel">Job Type</label>
+          <select id="advTypeSel" class="select-input">
+            ${jobTypes.map((t) => `<option value="${esc(t)}" ${ui.advJobType === t ? 'selected' : ''}>${esc(t === 'All' ? 'Any type' : t)}</option>`).join('')}
+          </select>
+        </div>
+
+        <div class="adv-filter-group">
+          <label for="advSortSel">Sort By</label>
+          <select id="advSortSel" class="select-input">
+            <option value="relevant" ${ui.advSort === 'relevant' ? 'selected' : ''}>Most Relevant</option>
+            <option value="salary" ${ui.advSort === 'salary' ? 'selected' : ''}>Highest Salary</option>
+            <option value="newest" ${ui.advSort === 'newest' ? 'selected' : ''}>Newest First</option>
+          </select>
+        </div>
+
+        ${activeChips.length > 0 ? `<button type="button" class="btn btn-sm btn-outline" id="advResetAllBtn" style="margin-left:auto;">Reset all</button>` : ''}
+      </div>
+
+      ${
+        activeChips.length > 0
+          ? `
+            <div class="active-chips-row">
+              ${activeChips
+                .map(
+                  (chip) => `
+                    <button type="button" class="active-chip" data-clear-adv="${esc(chip.key)}" aria-label="Remove filter ${esc(chip.label)}">
+                      <span>${esc(chip.label)}</span>
+                      ${icon('x', 13)}
+                    </button>
+                  `
+                )
+                .join('')}
+            </div>
+          `
+          : ''
+      }
+
+      <!-- Quick Company Pick Strip -->
+      <div class="quick-companies-strip">
+        <span class="recent-label">${icon('building', 13)} Top companies:</span>
+        ${state.companies
+          .slice(0, 6)
+          .map(
+            (c) => `
+              <button type="button" class="quick-chip ${ui.advCompany.toLowerCase() === c.name.toLowerCase() ? 'active-co' : ''}" data-pick-company="${esc(c.name)}">
+                ${esc(c.name)}
+              </button>
+            `
+          )
+          .join('')}
+      </div>
+
+      <div class="results-toolbar" style="margin-top:18px;">
+        <div class="results-meta">
+          <h2>${results.length} matching ${results.length === 1 ? 'job' : 'jobs'}</h2>
+          <p>Use <kbd>↑</kbd> <kbd>↓</kbd> arrows and <kbd>Enter</kbd> to navigate results with your keyboard.</p>
+        </div>
+      </div>
+
+      <div class="jobs-list" id="searchResultsList">
+        ${
+          results.length > 0
+            ? results
+                .map((job, idx) => {
+                  const html = renderJobCard(job);
+                  if (idx === safeKbdIdx) {
+                    return html.replace('class="job-card', 'class="job-card kbd-selected').replace('<article ', `<article data-result-idx="${idx}" `);
+                  }
+                  return html.replace('<article ', `<article data-result-idx="${idx}" `);
+                })
+                .join('')
+            : `
+              <div class="empty-state">
+                <div class="empty-icon">${icon('search', 26)}</div>
+                <h3>No jobs matched your search</h3>
+                <p>Try clearing the company name, broadening your location to "Remote", or searching a different skill keyword.</p>
+                <button type="button" class="btn btn-primary" id="advEmptyResetBtn">Clear Search &amp; Filters</button>
+              </div>
+            `
+        }
+      </div>
+    </section>
+  `;
+}
+
 function renderMain() {
   renderShell();
   const main = document.getElementById('mainContent');
   if (!main) return;
 
   switch (state.view) {
+    case 'search':
+      main.innerHTML = renderSearchView();
+      break;
     case 'saved':
       main.innerHTML = renderSavedView();
       break;
@@ -1720,7 +1998,94 @@ function resetFilters() {
 // Event Listeners
 // ============================================================================
 
+function resetAdvancedSearch() {
+  ui.advKeyword = '';
+  ui.advCompany = '';
+  ui.advLocation = '';
+  ui.advWorkMode = 'All';
+  ui.advExperience = 'All';
+  ui.advJobType = 'All';
+  ui.advSort = 'relevant';
+  ui.kbdIndex = -1;
+  renderMain();
+}
+
 function attachViewListeners() {
+  // Dedicated Job Search Page listeners
+  const advForm = document.getElementById('advSearchForm');
+  if (advForm) {
+    const kwEl = document.getElementById('advKeywordInput');
+    const coEl = document.getElementById('advCompanyInput');
+    const locEl = document.getElementById('advLocationInput');
+
+    let advTimer;
+    const scheduleAdvRender = (focusId) => {
+      clearTimeout(advTimer);
+      advTimer = setTimeout(() => {
+        const active = document.getElementById(focusId);
+        const caret = active?.selectionStart ?? null;
+        ui.kbdIndex = -1;
+        renderMain();
+        const next = document.getElementById(focusId);
+        if (next) {
+          next.focus();
+          if (caret !== null) next.setSelectionRange(caret, caret);
+        }
+      }, 240);
+    };
+
+    kwEl?.addEventListener('input', (e) => {
+      ui.advKeyword = e.target.value;
+      scheduleAdvRender('advKeywordInput');
+    });
+    coEl?.addEventListener('input', (e) => {
+      ui.advCompany = e.target.value;
+      scheduleAdvRender('advCompanyInput');
+    });
+    locEl?.addEventListener('input', (e) => {
+      ui.advLocation = e.target.value;
+      scheduleAdvRender('advLocationInput');
+    });
+
+    advForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      ui.advKeyword = kwEl?.value || '';
+      ui.advCompany = coEl?.value || '';
+      ui.advLocation = locEl?.value || '';
+      ui.kbdIndex = 0;
+      recordRecentSearch();
+      renderMain();
+    });
+
+    document.getElementById('advWorkModeSel')?.addEventListener('change', (e) => {
+      ui.advWorkMode = e.target.value;
+      ui.kbdIndex = -1;
+      renderMain();
+    });
+    document.getElementById('advExpSel')?.addEventListener('change', (e) => {
+      ui.advExperience = e.target.value;
+      ui.kbdIndex = -1;
+      renderMain();
+    });
+    document.getElementById('advTypeSel')?.addEventListener('change', (e) => {
+      ui.advJobType = e.target.value;
+      ui.kbdIndex = -1;
+      renderMain();
+    });
+    document.getElementById('advSortSel')?.addEventListener('change', (e) => {
+      ui.advSort = e.target.value;
+      ui.kbdIndex = -1;
+      renderMain();
+    });
+    document.getElementById('advResetAllBtn')?.addEventListener('click', resetAdvancedSearch);
+    document.getElementById('advEmptyResetBtn')?.addEventListener('click', resetAdvancedSearch);
+    document.getElementById('clearRecentSearchesBtn')?.addEventListener('click', () => {
+      state.recentSearches = [];
+      persist();
+      renderMain();
+    });
+  }
+
   // Dashboard KPI & Recommended shortcuts
   const scrollToAllMatches = () => {
     ui.sort = 'relevant';
@@ -2005,6 +2370,45 @@ document.addEventListener('click', (e) => {
     return;
   }
 
+  // Remove active chip on Job Search Page
+  const clearAdvEl = target.closest('[data-clear-adv]');
+  if (clearAdvEl) {
+    const k = clearAdvEl.dataset.clearAdv;
+    if (k === 'advWorkMode' || k === 'advExperience' || k === 'advJobType') {
+      ui[k] = 'All';
+    } else {
+      ui[k] = '';
+    }
+    ui.kbdIndex = -1;
+    renderMain();
+    return;
+  }
+
+  // Quick company chip on Job Search Page
+  const pickCoEl = target.closest('[data-pick-company]');
+  if (pickCoEl) {
+    const coName = pickCoEl.dataset.pickCompany;
+    ui.advCompany = ui.advCompany.toLowerCase() === coName.toLowerCase() ? '' : coName;
+    ui.kbdIndex = -1;
+    recordRecentSearch();
+    renderMain();
+    return;
+  }
+
+  // Recent search pill on Job Search Page
+  const recentEl = target.closest('[data-apply-recent]');
+  if (recentEl) {
+    const rs = (state.recentSearches || [])[Number(recentEl.dataset.applyRecent)];
+    if (rs) {
+      ui.advKeyword = rs.keyword || '';
+      ui.advCompany = rs.company || '';
+      ui.advLocation = rs.location || '';
+      ui.kbdIndex = 0;
+      renderMain();
+    }
+    return;
+  }
+
   // Open job detail drawer
   const openJobEl = target.closest('[data-open-job]');
   if (openJobEl) {
@@ -2042,8 +2446,18 @@ document.getElementById('markAllReadBtn')?.addEventListener('click', () => {
 document.getElementById('drawerOverlay')?.addEventListener('click', closeDrawer);
 document.getElementById('modalOverlay')?.addEventListener('click', closeModal);
 
-// Keyboard accessibility
+// Keyboard accessibility & Search Page Keyboard Navigation
 document.addEventListener('keydown', (e) => {
+  const tag = document.activeElement?.tagName;
+  const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  const overlayOpen =
+    !document.getElementById('appModal')?.classList.contains('hidden') ||
+    !document.getElementById('otpPage')?.classList.contains('hidden') ||
+    !document.getElementById('registerPage')?.classList.contains('hidden') ||
+    !document.getElementById('loginPage')?.classList.contains('hidden') ||
+    !document.getElementById('welcomeScreen')?.classList.contains('hidden') ||
+    !document.getElementById('splashScreen')?.classList.contains('is-hidden');
+
   if (e.key === 'Escape') {
     const splashEl = document.getElementById('splashScreen');
     const loginEl = document.getElementById('loginPage');
@@ -2061,16 +2475,51 @@ document.addEventListener('keydown', (e) => {
       closeLoginPage();
     } else if (ui.drawerJobId) {
       closeDrawer();
+    } else if (state.view === 'search' && ui.kbdIndex >= 0) {
+      ui.kbdIndex = -1;
+      document.querySelectorAll('#searchResultsList .kbd-selected').forEach((el) => el.classList.remove('kbd-selected'));
     } else {
       document.getElementById('notifPopover')?.classList.add('hidden');
     }
-  } else if (e.key === '/' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
-    const searchInput = document.getElementById('searchInput');
-    if (searchInput) {
+    return;
+  }
+
+  // Ctrl+K / Cmd+K or / focuses active search keyword input
+  if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && !isTyping)) {
+    if (overlayOpen) return;
+    const targetInput = document.getElementById('advKeywordInput') || document.getElementById('searchInput');
+    if (targetInput) {
       e.preventDefault();
-      searchInput.focus();
+      targetInput.focus();
+      targetInput.select?.();
     }
-  } else if (e.key === 'Enter' && document.activeElement?.dataset?.openJob) {
+    return;
+  }
+
+  // Arrow / Enter / S keyboard navigation on dedicated Job Search page
+  if (!overlayOpen && !ui.drawerJobId && state.view === 'search' && !isTyping) {
+    const cards = Array.from(document.querySelectorAll('#searchResultsList .job-card'));
+    if (e.key === 'ArrowDown' && cards.length > 0) {
+      e.preventDefault();
+      ui.kbdIndex = Math.min(cards.length - 1, ui.kbdIndex + 1);
+      cards.forEach((c, idx) => c.classList.toggle('kbd-selected', idx === ui.kbdIndex));
+      cards[ui.kbdIndex]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else if (e.key === 'ArrowUp' && cards.length > 0) {
+      e.preventDefault();
+      ui.kbdIndex = Math.max(0, ui.kbdIndex - 1);
+      cards.forEach((c, idx) => c.classList.toggle('kbd-selected', idx === ui.kbdIndex));
+      cards[ui.kbdIndex]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else if (e.key === 'Enter' && ui.kbdIndex >= 0 && cards[ui.kbdIndex]) {
+      e.preventDefault();
+      openJobDrawer(cards[ui.kbdIndex].dataset.openJob);
+    } else if (e.key.toLowerCase() === 's' && ui.kbdIndex >= 0 && cards[ui.kbdIndex]) {
+      e.preventDefault();
+      toggleSave(cards[ui.kbdIndex].dataset.openJob);
+    }
+    return;
+  }
+
+  if (e.key === 'Enter' && document.activeElement?.dataset?.openJob) {
     openJobDrawer(document.activeElement.dataset.openJob);
   }
 });
