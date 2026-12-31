@@ -7268,10 +7268,40 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
+  if (e.key === '?' && !isTyping && !overlayOpen) {
+    e.preventDefault();
+    openShortcutsModal();
+    return;
+  }
+
   if (e.key === 'Enter' && document.activeElement?.dataset?.openJob) {
     openJobDetailPage(document.activeElement.dataset.openJob);
   }
 });
+
+function openShortcutsModal() {
+  openModal(`
+    <div class="modal-header">
+      <div>
+        <div class="page-eyebrow">${icon('sparkles', 12)} Power Navigation</div>
+        <h2 id="modalTitle">Keyboard Shortcuts</h2>
+      </div>
+      <button type="button" class="icon-btn" data-close-modal aria-label="Close shortcuts">${icon('x', 18)}</button>
+    </div>
+    <div class="modal-body" style="display:grid;gap:10px;">
+      <div class="shortcut-row"><span>Focus job search</span><kbd>/</kbd></div>
+      <div class="shortcut-row"><span>Quick search palette</span><kbd>Ctrl + K</kbd></div>
+      <div class="shortcut-row"><span>Move through search results</span><kbd>&uarr; / &darr;</kbd></div>
+      <div class="shortcut-row"><span>Open highlighted job</span><kbd>Enter</kbd></div>
+      <div class="shortcut-row"><span>Bookmark highlighted job</span><kbd>S</kbd></div>
+      <div class="shortcut-row"><span>Open this shortcuts guide</span><kbd>?</kbd></div>
+      <div class="shortcut-row"><span>Close modal, drawer, or overlay</span><kbd>Esc</kbd></div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-primary btn-sm" data-close-modal>Got it</button>
+    </div>
+  `);
+}
 
 // ============================================================================
 // Splash Screen Controller
@@ -8545,6 +8575,7 @@ document.getElementById('openWelcomeBtn')?.addEventListener('click', () => showW
 document.getElementById('openLoginPageBtn')?.addEventListener('click', () => openLoginPage(false));
 document.getElementById('openRegisterPageBtn')?.addEventListener('click', () => openRegisterPage('seeker'));
 document.getElementById('openSystemStatusBtn')?.addEventListener('click', openSystemStatusModal);
+document.getElementById('openShortcutsBtn')?.addEventListener('click', openShortcutsModal);
 document.getElementById('logoutBtn')?.addEventListener('click', () => {
   api.auth.logout();
   state.hasEntered = false;
