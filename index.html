@@ -317,6 +317,11 @@
 
             <div class="auth-divider"><span>or</span></div>
 
+            <button type="button" class="btn btn-secondary auth-submit-btn" id="lpOtpLoginBtn" style="margin-bottom:14px;">
+              <span id="lpOtpIcon"></span>
+              <span>Verify / Sign in with OTP</span>
+            </button>
+
             <p class="auth-switch-note" style="margin-top:0;">
               New to JOBORA? <button type="button" class="link-btn" id="lpGoSignupBtn">Create a free account</button>
             </p>
@@ -637,6 +642,191 @@
     </div>
   </section>
 
+  <!-- Dedicated OTP Verification Page (Email or Mobile Number) -->
+  <section id="otpPage" class="auth-page hidden" role="dialog" aria-modal="true" aria-labelledby="otpPageTitle">
+    <div class="auth-page-grid">
+      <!-- Left Security Brand Panel -->
+      <aside class="auth-brand-panel">
+        <div class="auth-panel-grid-bg" aria-hidden="true"></div>
+        <div class="auth-panel-orb auth-orb-1" aria-hidden="true"></div>
+        <div class="auth-panel-orb auth-orb-2" aria-hidden="true"></div>
+
+        <div class="auth-panel-inner">
+          <div class="auth-panel-top">
+            <button type="button" class="auth-back-btn" id="otpBackBtn">
+              <span id="otpBackIcon"></span>
+              <span>Back</span>
+            </button>
+
+            <div class="auth-brand-row">
+              <span class="brand-mark" id="otpPageLogo"></span>
+              <div class="auth-brand-text">
+                <strong>JOBORA</strong>
+                <span>Talent Cloud</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="auth-panel-body">
+            <div class="auth-shield-pill">
+              <span id="otpShieldIcon"></span>
+              <span>2-Step Identity Verification</span>
+            </div>
+
+            <h2>Verify your account in seconds</h2>
+            <p>Choose your email address or mobile number to receive a secure, single-use 6-digit verification code.</p>
+
+            <ul class="auth-security-list">
+              <li>
+                <span class="auth-sec-icon" id="otpSec1"></span>
+                <div>
+                  <strong>Email or SMS Flexibility</strong>
+                  <span>Receive codes on whichever channel is closest to you.</span>
+                </div>
+              </li>
+              <li>
+                <span class="auth-sec-icon" id="otpSec2"></span>
+                <div>
+                  <strong>Time-Limited One-Time Codes</strong>
+                  <span>Every 6-digit OTP expires automatically after 5 minutes.</span>
+                </div>
+              </li>
+              <li>
+                <span class="auth-sec-icon" id="otpSec3"></span>
+                <div>
+                  <strong>Verified Badge Protection</strong>
+                  <span>Boost recruiter trust and unlock instant account access.</span>
+                </div>
+              </li>
+            </ul>
+          </div>
+
+          <div class="auth-panel-footer">
+            <span class="splash-live-dot"></span>
+            <span>Single-Use 6-Digit OTP &bull; Replay Protected</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right OTP Verification Card -->
+      <div class="auth-form-panel">
+        <div class="auth-card otp-card">
+          <!-- Step 1: Choose Channel & Send OTP -->
+          <div id="otpStepSend">
+            <div class="auth-icon-circle" id="otpHeroIcon" style="margin-bottom:16px;"></div>
+            <div class="auth-card-header" style="margin-bottom:20px;">
+              <h1 id="otpPageTitle">OTP Verification</h1>
+              <p id="otpSubtitle">Select whether to receive your 6-digit code via email or mobile number.</p>
+            </div>
+
+            <div class="otp-channel-toggle" role="tablist" aria-label="Verification channel">
+              <button type="button" role="tab" aria-selected="true" class="otp-channel-btn active" id="otpChanEmailBtn" data-otp-channel="email">
+                <span id="otpChanEmailIcon"></span>
+                <span>Email</span>
+              </button>
+              <button type="button" role="tab" aria-selected="false" class="otp-channel-btn" id="otpChanMobileBtn" data-otp-channel="mobile">
+                <span id="otpChanMobileIcon"></span>
+                <span>Mobile Number</span>
+              </button>
+            </div>
+
+            <div id="otpSendError" class="auth-error hidden" role="alert"></div>
+
+            <form id="otpSendForm" novalidate>
+              <div class="form-field auth-field" id="otpEmailGroup">
+                <label for="otpEmailInput">Email Address</label>
+                <div class="input-icon-wrap">
+                  <span class="input-lead-icon" id="otpEmailLeadIcon"></span>
+                  <input type="email" id="otpEmailInput" class="text-input" placeholder="you@example.com" autocomplete="email" />
+                </div>
+              </div>
+
+              <div class="form-field auth-field hidden" id="otpMobileGroup">
+                <label for="otpMobileInput">Mobile Number</label>
+                <div class="otp-phone-row">
+                  <select id="otpCountryCode" class="select-input otp-cc-select" aria-label="Country code">
+                    <option value="+91" selected>+91 IN</option>
+                    <option value="+1">+1 US</option>
+                    <option value="+44">+44 UK</option>
+                    <option value="+65">+65 SG</option>
+                    <option value="+61">+61 AU</option>
+                    <option value="+971">+971 AE</option>
+                  </select>
+                  <input type="tel" id="otpMobileInput" class="text-input" placeholder="98765 43210" inputmode="numeric" autocomplete="tel-national" maxlength="15" />
+                </div>
+              </div>
+
+              <button type="submit" class="btn btn-primary btn-lg auth-submit-btn" id="otpSendBtn">
+                <span class="btn-spinner hidden" id="otpSendSpinner" aria-hidden="true"></span>
+                <span id="otpSendLabel">Send 6-Digit OTP</span>
+              </button>
+            </form>
+
+            <div class="auth-trust-note" id="otpSendNote"></div>
+          </div>
+
+          <!-- Step 2: Enter 6-Digit Code -->
+          <div id="otpStepVerify" class="hidden">
+            <button type="button" class="auth-inline-back" id="otpChangeTargetBtn">
+              <span id="otpChangeIcon"></span>
+              <span>Change email or number</span>
+            </button>
+
+            <div class="auth-card-header" style="margin-bottom:18px;">
+              <h2>Enter verification code</h2>
+              <p>We sent a 6-digit code to <strong id="otpMaskedTarget"></strong></p>
+            </div>
+
+            <!-- Simulated Local Demo Delivery Banner -->
+            <div class="otp-demo-banner" id="otpDemoBanner" role="status">
+              <div class="otp-demo-copy">
+                <span class="otp-demo-tag">Demo Code</span>
+                <strong id="otpDemoCode">000000</strong>
+              </div>
+              <button type="button" class="btn btn-sm btn-secondary" id="otpAutofillBtn">Auto-fill</button>
+            </div>
+
+            <div id="otpVerifyError" class="auth-error hidden" role="alert"></div>
+
+            <form id="otpVerifyForm" novalidate>
+              <div class="otp-digit-grid" id="otpDigitGrid" role="group" aria-label="6-digit verification code">
+                <input type="text" class="otp-digit" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="one-time-code" aria-label="Digit 1" data-otp-idx="0" />
+                <input type="text" class="otp-digit" inputmode="numeric" maxlength="1" pattern="[0-9]" aria-label="Digit 2" data-otp-idx="1" />
+                <input type="text" class="otp-digit" inputmode="numeric" maxlength="1" pattern="[0-9]" aria-label="Digit 3" data-otp-idx="2" />
+                <input type="text" class="otp-digit" inputmode="numeric" maxlength="1" pattern="[0-9]" aria-label="Digit 4" data-otp-idx="3" />
+                <input type="text" class="otp-digit" inputmode="numeric" maxlength="1" pattern="[0-9]" aria-label="Digit 5" data-otp-idx="4" />
+                <input type="text" class="otp-digit" inputmode="numeric" maxlength="1" pattern="[0-9]" aria-label="Digit 6" data-otp-idx="5" />
+              </div>
+
+              <div class="otp-meta-row">
+                <span class="otp-expiry" id="otpExpiryText">Code expires in 05:00</span>
+                <span class="auth-attempt-hint" id="otpAttemptsLeft"></span>
+              </div>
+
+              <button type="submit" class="btn btn-primary btn-lg auth-submit-btn" id="otpVerifyBtn">
+                <span class="btn-spinner hidden" id="otpVerifySpinner" aria-hidden="true"></span>
+                <span id="otpVerifyLabel">Verify &amp; Continue</span>
+              </button>
+            </form>
+
+            <div class="otp-resend-row">
+              <span>Didn’t receive the code?</span>
+              <button type="button" class="link-btn" id="otpResendBtn" disabled>Resend in 60s</button>
+            </div>
+          </div>
+
+          <!-- Step 3: Verified Success -->
+          <div id="otpStepSuccess" class="auth-success-box hidden">
+            <div class="auth-icon-circle success otp-success-pop" id="otpSuccessIcon"></div>
+            <h2>Verification complete!</h2>
+            <p id="otpSuccessMsg">Your identity has been verified securely. Taking you to your JOBORA workspace…</p>
+            <button type="button" class="btn btn-primary btn-lg auth-submit-btn" id="otpContinueBtn">Continue to JOBORA</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <div id="app" class="app-shell">
     <!-- Top Navigation -->
     <header class="topbar" role="banner">
@@ -694,6 +884,8 @@
         </div>
         <div class="footer-meta">
           <button type="button" class="link-btn" id="openLoginPageBtn">Sign in</button>
+          <span class="dot-sep">&bull;</span>
+          <button type="button" class="link-btn" id="openOtpPageBtn">Verify OTP</button>
           <span class="dot-sep">&bull;</span>
           <button type="button" class="link-btn" id="openRegisterPageBtn">Register</button>
           <span class="dot-sep">&bull;</span>

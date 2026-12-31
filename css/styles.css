@@ -4067,3 +4067,206 @@ a {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   JOBORA OTP Verification Page (Email / Mobile Number)
+   ========================================================================== */
+
+.otp-card {
+  width: min(470px, 100%);
+}
+
+.otp-channel-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 5px;
+  border-radius: 13px;
+  background: var(--slate-100);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 18px;
+}
+
+.otp-channel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--slate-600);
+  transition: all 0.2s ease;
+}
+
+.otp-channel-btn:hover {
+  color: var(--blue-700);
+}
+
+.otp-channel-btn.active {
+  background: var(--white);
+  color: var(--blue-700);
+  box-shadow: 0 3px 10px rgba(11, 27, 59, 0.08);
+}
+
+.otp-phone-row {
+  display: flex;
+  gap: 8px;
+}
+
+.otp-cc-select {
+  flex: 0 0 108px;
+  font-weight: 600;
+}
+
+.otp-demo-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #EFF6FF 0%, #F0F9FF 100%);
+  border: 1px solid rgba(37, 99, 235, 0.22);
+  margin-bottom: 18px;
+}
+
+.otp-demo-copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.otp-demo-tag {
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--blue-600);
+  color: var(--white);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.otp-demo-copy strong {
+  font-family: 'Courier New', monospace;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: var(--navy-900);
+}
+
+.otp-digit-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.otp-digit {
+  width: 100%;
+  height: 58px;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--navy-950);
+  background: var(--slate-50);
+  border: 1.8px solid var(--slate-200);
+  border-radius: 13px;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease, transform 0.12s ease;
+}
+
+.otp-digit:focus {
+  outline: none;
+  background: var(--white);
+  border-color: var(--blue-600);
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.14);
+  transform: translateY(-1px);
+}
+
+.otp-digit.filled {
+  background: var(--ice-50);
+  border-color: rgba(37, 99, 235, 0.45);
+  color: var(--blue-700);
+}
+
+.otp-digit.is-invalid {
+  border-color: var(--rose-600);
+  background: var(--rose-50);
+  animation: otpShake 0.28s ease;
+}
+
+.otp-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--slate-500);
+  margin-bottom: 18px;
+}
+
+.otp-expiry {
+  font-weight: 600;
+  color: var(--navy-800);
+}
+
+.otp-expiry.expired {
+  color: var(--rose-600);
+}
+
+.otp-resend-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 16px;
+  font-size: 13.5px;
+  color: var(--slate-600);
+}
+
+.otp-resend-row button:disabled {
+  color: var(--slate-400);
+  cursor: not-allowed;
+}
+
+.otp-success-pop {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  animation: otpPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes otpShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+
+@keyframes otpPop {
+  0% { transform: scale(0.6); opacity: 0; }
+  70% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@media (max-width: 480px) {
+  .otp-digit-grid {
+    gap: 7px;
+  }
+
+  .otp-digit {
+    height: 50px;
+    font-size: 20px;
+    border-radius: 11px;
+  }
+
+  .otp-phone-row {
+    flex-direction: column;
+  }
+
+  .otp-cc-select {
+    flex: none;
+    width: 100%;
+  }
+}

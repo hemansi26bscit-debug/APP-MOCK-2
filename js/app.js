@@ -940,7 +940,10 @@ function renderProfileView() {
           <div class="profile-cover"></div>
           <div class="profile-summary-body">
             <div class="avatar-circle lg">${esc(getInitials(p.name))}</div>
-            <h2>${esc(p.name)}</h2>
+            <h2 style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
+              <span>${esc(p.name)}</span>
+              ${state.authUser?.verified ? `<span class="pill emerald" style="font-size:11px;padding:3px 9px;" title="Verified via ${esc(state.authUser.verifiedChannel || 'email')}">${icon('shield', 12)} Verified</span>` : ''}
+            </h2>
             <p class="profile-headline">${esc(p.headline)}</p>
 
             <div class="profile-info-list">
@@ -1226,7 +1229,8 @@ function closeModal() {
   const welcomeVisible = !document.getElementById('welcomeScreen')?.classList.contains('hidden');
   const loginVisible = !document.getElementById('loginPage')?.classList.contains('hidden');
   const registerVisible = !document.getElementById('registerPage')?.classList.contains('hidden');
-  if (!ui.drawerJobId && !welcomeVisible && !loginVisible && !registerVisible) {
+  const otpVisible = !document.getElementById('otpPage')?.classList.contains('hidden');
+  if (!ui.drawerJobId && !welcomeVisible && !loginVisible && !registerVisible && !otpVisible) {
     document.body.classList.remove('no-scroll');
   }
 }
@@ -1844,10 +1848,13 @@ document.addEventListener('keydown', (e) => {
     const splashEl = document.getElementById('splashScreen');
     const loginEl = document.getElementById('loginPage');
     const regEl = document.getElementById('registerPage');
+    const otpEl = document.getElementById('otpPage');
     if (splashEl && !splashEl.classList.contains('is-hidden') && !splashEl.classList.contains('is-leaving')) {
       dismissSplash();
     } else if (!document.getElementById('appModal')?.classList.contains('hidden')) {
       closeModal();
+    } else if (otpEl && !otpEl.classList.contains('hidden')) {
+      closeOtpPage();
     } else if (regEl && !regEl.classList.contains('hidden')) {
       closeRegisterPage();
     } else if (loginEl && !loginEl.classList.contains('hidden')) {
@@ -2584,7 +2591,7 @@ document.getElementById('seekerRegisterForm')?.addEventListener('submit', async 
   errBox.classList.add('hidden');
   const passwordHash = await hashPassword(password);
 
-  state.authUser = { name, email, role: 'candidate', passwordHash };
+  state.authUser = { name, email, role: 'candidate', passwordHash, verified: false };
   state.profile = {
     ...state.profile,
     name,
@@ -2600,10 +2607,17 @@ document.getElementById('seekerRegisterForm')?.addEventListener('submit', async 
   };
   state.mode = 'candidate';
   state.view = 'discover';
+  persist();
 
   addNotification(`Welcome to JOBORA, ${name}! Job match scores are calibrated to your ${skills.length} skills.`, 'match');
   closeRegisterPage();
-  enterApp(`Job Seeker account created — welcome, ${name}!`);
+  openOtpPage({
+    channel: 'email',
+    prefillEmail: email,
+    contextText: `Verify your new Job Seeker account via email or mobile number.`,
+    successToast: `Verified! Welcome to JOBORA, ${name}.`,
+    enterOnSuccess: true,
+  });
 });
 
 // Employer Registration Submit
@@ -2658,7 +2672,7 @@ document.getElementById('employerRegisterForm')?.addEventListener('submit', asyn
     website: website || `${slug}.example`,
   });
 
-  state.authUser = { name, email, role: 'recruiter', companyId, companyName, passwordHash };
+  state.authUser = { name, email, role: 'recruiter', companyId, companyName, passwordHash, verified: false };
   state.profile = {
     ...state.profile,
     name,
@@ -2669,10 +2683,450 @@ document.getElementById('employerRegisterForm')?.addEventListener('submit', asyn
   };
   state.mode = 'recruiter';
   state.view = 'recruiter';
+  persist();
 
   addNotification(`${companyName} is now live on JOBORA! Post your first role from Recruiter Studio.`, 'posted');
   closeRegisterPage();
-  enterApp(`Employer account created for ${companyName}!`);
+  openOtpPage({
+    channel: 'email',
+    prefillEmail: email,
+    contextText: `Verify your Employer account for ${companyName} via work email or mobile number.`,
+    successToast: `${companyName} verified — welcome to Recruiter Studio!`,
+    enterOnSuccess: true,
+  });
+});
+
+// ============================================================================
+// Dedicated OTP Verification Page (Email or Mobile Number)
+// ============================================================================
+
+const OTP_EXPIRY_SECONDS = 300;
+const OTP_RESEND_SECONDS = 60;
+const OTP_MAX_ATTEMPTS = 5;
+
+const otpState = {
+  channel: 'email', // 'email' | 'mobile'
+  target: '',
+  code: '',
+  expiresAt: 0,
+  attempts: 0,
+  expiryTimerId: null,
+  resendTimerId: null,
+  autoAdvanceTimerId: null,
+  successToast: 'Account verified successfully!',
+  enterOnSuccess: true,
+};
+
+function generateSixDigitOtp() {
+  try {
+    if (window.crypto?.getRandomValues) {
+      const arr = new Uint32Array(1);
+      window.crypto.getRandomValues(arr);
+      return String(arr[0] % 1000000).padStart(6, '0');
+    }
+  } catch {
+    // Fallback below
+  }
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+function maskEmail(email = '') {
+  const [user, domain] = email.split('@');
+  if (!domain) return email;
+  const shown = user.length <= 2 ? user[0] : user.slice(0, 2);
+  return `${shown}${'*'.repeat(Math.max(2, Math.min(5, user.length - shown.length)))}@${domain}`;
+}
+
+function maskPhone(cc, digits) {
+  const clean = digits.replace(/\D/g, '');
+  const tail = clean.slice(-4);
+  return `${cc} ${'•'.repeat(Math.max(4, clean.length - 4))}${tail}`;
+}
+
+function clearOtpTimers() {
+  if (otpState.expiryTimerId) {
+    clearInterval(otpState.expiryTimerId);
+    otpState.expiryTimerId = null;
+  }
+  if (otpState.resendTimerId) {
+    clearInterval(otpState.resendTimerId);
+    otpState.resendTimerId = null;
+  }
+  if (otpState.autoAdvanceTimerId) {
+    clearTimeout(otpState.autoAdvanceTimerId);
+    otpState.autoAdvanceTimerId = null;
+  }
+}
+
+function populateOtpAssets() {
+  const set = (id, html) => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = html;
+  };
+  set('otpPageLogo', brandLogoSvg(36));
+  set('otpBackIcon', icon('arrowLeft', 15));
+  set('otpShieldIcon', icon('shield', 15));
+  set('otpSec1', icon('mail', 17));
+  set('otpSec2', icon('clock', 17));
+  set('otpSec3', icon('checkCircle', 17));
+  set('otpHeroIcon', icon('shield', 24));
+  set('otpChanEmailIcon', icon('mail', 16));
+  set('otpChanMobileIcon', icon('smartphone', 16));
+  set('otpEmailLeadIcon', icon('mail', 16));
+  set('otpSendNote', `${icon('lock', 13)} Simulated local OTP for instant testing — never leaves your browser.`);
+  set('otpChangeIcon', icon('arrowLeft', 14));
+  set('otpSuccessIcon', icon('checkCircle', 32));
+  set('lpOtpIcon', icon('smartphone', 16));
+}
+
+function setOtpChannel(channel) {
+  otpState.channel = channel;
+  const isEmail = channel === 'email';
+  document.getElementById('otpChanEmailBtn')?.classList.toggle('active', isEmail);
+  document.getElementById('otpChanEmailBtn')?.setAttribute('aria-selected', String(isEmail));
+  document.getElementById('otpChanMobileBtn')?.classList.toggle('active', !isEmail);
+  document.getElementById('otpChanMobileBtn')?.setAttribute('aria-selected', String(!isEmail));
+
+  document.getElementById('otpEmailGroup')?.classList.toggle('hidden', !isEmail);
+  document.getElementById('otpMobileGroup')?.classList.toggle('hidden', isEmail);
+  document.getElementById('otpSendError')?.classList.add('hidden');
+}
+
+function getOtpInputs() {
+  return Array.from(document.querySelectorAll('#otpDigitGrid .otp-digit'));
+}
+
+function clearOtpDigits() {
+  getOtpInputs().forEach((inp) => {
+    inp.value = '';
+    inp.classList.remove('filled', 'is-invalid');
+  });
+}
+
+function fillOtpDigits(code) {
+  const digits = String(code).replace(/\D/g, '').slice(0, 6).split('');
+  const inputs = getOtpInputs();
+  inputs.forEach((inp, idx) => {
+    inp.value = digits[idx] || '';
+    inp.classList.toggle('filled', Boolean(digits[idx]));
+    inp.classList.remove('is-invalid');
+  });
+  const focusIdx = Math.min(digits.length, 5);
+  inputs[focusIdx]?.focus();
+}
+
+function startOtpCountdowns() {
+  if (otpState.expiryTimerId) clearInterval(otpState.expiryTimerId);
+  if (otpState.resendTimerId) clearInterval(otpState.resendTimerId);
+
+  const expiryEl = document.getElementById('otpExpiryText');
+  const resendBtn = document.getElementById('otpResendBtn');
+
+  const tickExpiry = () => {
+    const secs = Math.max(0, Math.ceil((otpState.expiresAt - Date.now()) / 1000));
+    const m = String(Math.floor(secs / 60)).padStart(2, '0');
+    const s = String(secs % 60).padStart(2, '0');
+    if (expiryEl) {
+      if (secs > 0) {
+        expiryEl.textContent = `Code expires in ${m}:${s}`;
+        expiryEl.classList.remove('expired');
+      } else {
+        expiryEl.textContent = 'Code expired — please resend';
+        expiryEl.classList.add('expired');
+        clearInterval(otpState.expiryTimerId);
+        otpState.expiryTimerId = null;
+      }
+    }
+  };
+  tickExpiry();
+  otpState.expiryTimerId = setInterval(tickExpiry, 1000);
+
+  let resendLeft = OTP_RESEND_SECONDS;
+  if (resendBtn) {
+    resendBtn.disabled = true;
+    resendBtn.textContent = `Resend in ${resendLeft}s`;
+  }
+  otpState.resendTimerId = setInterval(() => {
+    resendLeft -= 1;
+    if (resendLeft <= 0) {
+      clearInterval(otpState.resendTimerId);
+      otpState.resendTimerId = null;
+      if (resendBtn) {
+        resendBtn.disabled = false;
+        resendBtn.innerHTML = `${icon('refresh', 13)} Resend OTP`;
+      }
+    } else if (resendBtn) {
+      resendBtn.textContent = `Resend in ${resendLeft}s`;
+    }
+  }, 1000);
+}
+
+function issueNewOtp(targetMasked) {
+  otpState.code = generateSixDigitOtp();
+  otpState.expiresAt = Date.now() + OTP_EXPIRY_SECONDS * 1000;
+  otpState.attempts = 0;
+
+  document.getElementById('otpMaskedTarget').textContent = targetMasked;
+  document.getElementById('otpDemoCode').textContent = otpState.code;
+  document.getElementById('otpVerifyError')?.classList.add('hidden');
+  document.getElementById('otpAttemptsLeft').textContent = '';
+  document.getElementById('otpVerifyBtn').disabled = false;
+  clearOtpDigits();
+
+  document.getElementById('otpStepSend')?.classList.add('hidden');
+  document.getElementById('otpStepSuccess')?.classList.add('hidden');
+  document.getElementById('otpStepVerify')?.classList.remove('hidden');
+
+  startOtpCountdowns();
+  setTimeout(() => getOtpInputs()[0]?.focus(), 80);
+  showToast(`Demo OTP sent to ${targetMasked}: ${otpState.code}`);
+}
+
+function openOtpPage(options = {}) {
+  populateOtpAssets();
+  clearOtpTimers();
+
+  const page = document.getElementById('otpPage');
+  if (!page) return;
+
+  otpState.successToast = options.successToast || 'Identity verified successfully!';
+  otpState.enterOnSuccess = options.enterOnSuccess !== false;
+
+  const subtitle = document.getElementById('otpSubtitle');
+  if (subtitle) {
+    subtitle.textContent = options.contextText || 'Select whether to receive your 6-digit code via email or mobile number.';
+  }
+
+  const prefillEmail = options.prefillEmail || state.authUser?.email || state.profile?.email || '';
+  const emailInput = document.getElementById('otpEmailInput');
+  if (emailInput) emailInput.value = prefillEmail;
+
+  setOtpChannel(options.channel === 'mobile' ? 'mobile' : 'email');
+
+  document.getElementById('otpStepVerify')?.classList.add('hidden');
+  document.getElementById('otpStepSuccess')?.classList.add('hidden');
+  document.getElementById('otpStepSend')?.classList.remove('hidden');
+  document.getElementById('otpSendError')?.classList.add('hidden');
+
+  // Hide underlying login page so back button returns cleanly
+  document.getElementById('loginPage')?.classList.add('hidden');
+  page.classList.remove('hidden');
+  page.scrollTop = 0;
+  document.body.classList.add('no-scroll');
+}
+
+function closeOtpPage() {
+  clearOtpTimers();
+  document.getElementById('otpPage')?.classList.add('hidden');
+  const welcomeVisible = !document.getElementById('welcomeScreen')?.classList.contains('hidden');
+  const loginVisible = !document.getElementById('loginPage')?.classList.contains('hidden');
+  const regVisible = !document.getElementById('registerPage')?.classList.contains('hidden');
+  if (!welcomeVisible && !loginVisible && !regVisible && !ui.drawerJobId) {
+    document.body.classList.remove('no-scroll');
+  }
+}
+
+function finishOtpFlow() {
+  clearOtpTimers();
+  closeOtpPage();
+  if (otpState.enterOnSuccess) {
+    enterApp(otpState.successToast);
+  } else {
+    renderMain();
+    showToast(otpState.successToast);
+  }
+}
+
+// OTP Page Events
+document.getElementById('otpBackBtn')?.addEventListener('click', closeOtpPage);
+document.getElementById('otpChanEmailBtn')?.addEventListener('click', () => setOtpChannel('email'));
+document.getElementById('otpChanMobileBtn')?.addEventListener('click', () => setOtpChannel('mobile'));
+
+document.getElementById('otpChangeTargetBtn')?.addEventListener('click', () => {
+  clearOtpTimers();
+  document.getElementById('otpStepVerify')?.classList.add('hidden');
+  document.getElementById('otpStepSend')?.classList.remove('hidden');
+});
+
+document.getElementById('otpAutofillBtn')?.addEventListener('click', () => {
+  fillOtpDigits(otpState.code);
+  document.getElementById('otpVerifyError')?.classList.add('hidden');
+});
+
+document.getElementById('otpResendBtn')?.addEventListener('click', () => {
+  if (!otpState.target) return;
+  issueNewOtp(otpState.target);
+});
+
+document.getElementById('otpContinueBtn')?.addEventListener('click', finishOtpFlow);
+
+// Send OTP Form Submit
+document.getElementById('otpSendForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const errBox = document.getElementById('otpSendError');
+  const btn = document.getElementById('otpSendBtn');
+  const spinner = document.getElementById('otpSendSpinner');
+  const label = document.getElementById('otpSendLabel');
+
+  let masked = '';
+  if (otpState.channel === 'email') {
+    const email = document.getElementById('otpEmailInput').value.trim();
+    if (!EMAIL_RE.test(email)) {
+      errBox.textContent = 'Please enter a valid email address.';
+      errBox.classList.remove('hidden');
+      return;
+    }
+    masked = maskEmail(email);
+    otpState.rawTarget = email;
+  } else {
+    const cc = document.getElementById('otpCountryCode').value;
+    const rawPhone = document.getElementById('otpMobileInput').value.replace(/\D/g, '');
+    if (rawPhone.length < 7 || rawPhone.length > 15) {
+      errBox.textContent = 'Please enter a valid mobile number (7–15 digits).';
+      errBox.classList.remove('hidden');
+      return;
+    }
+    masked = maskPhone(cc, rawPhone);
+    otpState.rawTarget = `${cc} ${rawPhone}`;
+  }
+
+  errBox.classList.add('hidden');
+  btn.disabled = true;
+  spinner?.classList.remove('hidden');
+  label.textContent = 'Sending OTP…';
+
+  await new Promise((r) => setTimeout(r, 420));
+
+  btn.disabled = false;
+  spinner?.classList.add('hidden');
+  label.textContent = 'Send 6-Digit OTP';
+
+  otpState.target = masked;
+  issueNewOtp(masked);
+});
+
+// 6-Digit OTP Input UX (auto-advance, backspace, arrow nav, paste full code)
+getOtpInputs().forEach((input, idx, all) => {
+  input.addEventListener('input', (e) => {
+    const clean = e.target.value.replace(/\D/g, '');
+    if (clean.length > 1) {
+      fillOtpDigits(clean);
+      return;
+    }
+    e.target.value = clean;
+    e.target.classList.toggle('filled', Boolean(clean));
+    e.target.classList.remove('is-invalid');
+    document.getElementById('otpVerifyError')?.classList.add('hidden');
+    if (clean && idx < all.length - 1) {
+      all[idx + 1].focus();
+    }
+  });
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Backspace' && !input.value && idx > 0) {
+      all[idx - 1].value = '';
+      all[idx - 1].classList.remove('filled');
+      all[idx - 1].focus();
+    } else if (e.key === 'ArrowLeft' && idx > 0) {
+      all[idx - 1].focus();
+    } else if (e.key === 'ArrowRight' && idx < all.length - 1) {
+      all[idx + 1].focus();
+    }
+  });
+
+  input.addEventListener('paste', (e) => {
+    e.preventDefault();
+    const pasted = (e.clipboardData?.getData('text') || '').replace(/\D/g, '').slice(0, 6);
+    if (pasted) fillOtpDigits(pasted);
+  });
+});
+
+// Verify 6-Digit OTP Submit
+document.getElementById('otpVerifyForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const errBox = document.getElementById('otpVerifyError');
+  const attemptsEl = document.getElementById('otpAttemptsLeft');
+  const inputs = getOtpInputs();
+  const entered = inputs.map((i) => i.value.trim()).join('');
+
+  if (Date.now() > otpState.expiresAt) {
+    errBox.textContent = 'This OTP has expired. Please tap Resend OTP for a new code.';
+    errBox.classList.remove('hidden');
+    return;
+  }
+
+  if (entered.length !== 6) {
+    errBox.textContent = 'Please enter all 6 digits of your verification code.';
+    errBox.classList.remove('hidden');
+    inputs.forEach((i) => {
+      if (!i.value) i.classList.add('is-invalid');
+    });
+    return;
+  }
+
+  const btn = document.getElementById('otpVerifyBtn');
+  const spinner = document.getElementById('otpVerifySpinner');
+  const label = document.getElementById('otpVerifyLabel');
+  btn.disabled = true;
+  spinner?.classList.remove('hidden');
+  label.textContent = 'Verifying…';
+
+  await new Promise((r) => setTimeout(r, 380));
+
+  spinner?.classList.add('hidden');
+  label.textContent = 'Verify & Continue';
+  btn.disabled = false;
+
+  if (entered !== otpState.code) {
+    otpState.attempts += 1;
+    const left = OTP_MAX_ATTEMPTS - otpState.attempts;
+    inputs.forEach((i) => i.classList.add('is-invalid'));
+
+    if (left <= 0) {
+      errBox.textContent = 'Maximum invalid attempts reached. Please resend a new OTP code.';
+      errBox.classList.remove('hidden');
+      attemptsEl.textContent = '';
+      btn.disabled = true;
+    } else {
+      errBox.textContent = 'Invalid verification code. Please double-check and try again.';
+      errBox.classList.remove('hidden');
+      attemptsEl.textContent = `${left} ${left === 1 ? 'try' : 'tries'} left`;
+    }
+    return;
+  }
+
+  // Verified!
+  clearOtpTimers();
+  state.authUser = {
+    ...(state.authUser || {
+      name: state.profile.name,
+      email: otpState.channel === 'email' ? otpState.rawTarget : state.profile.email,
+      role: state.mode,
+    }),
+    verified: true,
+    verifiedChannel: otpState.channel,
+    verifiedTarget: otpState.target,
+  };
+  persist();
+
+  document.getElementById('otpSuccessMsg').textContent = `Your ${otpState.channel === 'mobile' ? 'mobile number' : 'email'} (${otpState.target}) is now verified. Taking you to JOBORA…`;
+  document.getElementById('otpStepVerify')?.classList.add('hidden');
+  document.getElementById('otpStepSuccess')?.classList.remove('hidden');
+  addNotification(`Identity verified via ${otpState.channel === 'mobile' ? 'SMS' : 'email'} (${otpState.target}).`, 'match');
+
+  otpState.autoAdvanceTimerId = setTimeout(finishOtpFlow, 1500);
+});
+
+// Login Page -> OTP Sign-In Button
+document.getElementById('lpOtpLoginBtn')?.addEventListener('click', () => {
+  const emailVal = document.getElementById('lpEmail')?.value.trim() || '';
+  openOtpPage({
+    channel: 'email',
+    prefillEmail: emailVal,
+    contextText: 'Sign in quickly using a one-time 6-digit code sent to your email or mobile number.',
+    successToast: 'Signed in securely with OTP!',
+    enterOnSuccess: true,
+  });
 });
 
 // Welcome screen bindings
@@ -2686,6 +3140,18 @@ document.getElementById('welcomeNavSignupBtn')?.addEventListener('click', () => 
 document.getElementById('openWelcomeBtn')?.addEventListener('click', () => showWelcomeScreen(true));
 document.getElementById('openLoginPageBtn')?.addEventListener('click', () => openLoginPage(false));
 document.getElementById('openRegisterPageBtn')?.addEventListener('click', () => openRegisterPage('seeker'));
+document.getElementById('openOtpPageBtn')?.addEventListener('click', () => {
+  openOtpPage({
+    channel: 'email',
+    prefillEmail: state.authUser?.email || state.profile?.email || '',
+    contextText: 'Verify your JOBORA account with a 6-digit code via email or mobile number.',
+    successToast: 'Account verified successfully!',
+    enterOnSuccess: !state.hasEntered,
+  });
+});
+
+// Initialize OTP icon inside Login Page immediately on boot
+populateOtpAssets();
 
 document.getElementById('splashSkipBtn')?.addEventListener('click', dismissSplash);
 document.getElementById('replaySplashBtn')?.addEventListener('click', () => {
