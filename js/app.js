@@ -253,6 +253,7 @@ const ui = {
   compViewMode: 'grid', // 'grid' | 'map'
   compSortByDistance: false,
   mapSelectedCoId: 'cloudwave',
+  cpMapDelta: 0.012,
   userLocation: null, // { lat, lng }
   // Admin dashboard state
   adminTab: 'users',
@@ -2486,12 +2487,15 @@ function renderCompanyDetailView() {
                         class="co-live-iframe"
                         loading="lazy"
                         referrerpolicy="no-referrer-when-downgrade"
-                        src="${buildOsmEmbedUrl(co.lat, co.lng, 0.012)}">
+                        src="${buildOsmEmbedUrl(co.lat, co.lng, ui.cpMapDelta)}">
                       </iframe>
                     </div>
                     <div class="cp-map-footer">
                       <span class="cand-sub">GPS: <strong>${co.lat.toFixed(4)}, ${co.lng.toFixed(4)}</strong> &bull; ${esc(co.timezone || '')}</span>
                       <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button type="button" class="btn btn-sm btn-outline" id="cpMapZoomInBtn" aria-label="Zoom in map" title="Zoom in">+</button>
+                        <button type="button" class="btn btn-sm btn-outline" id="cpMapZoomOutBtn" aria-label="Zoom out map" title="Zoom out">&minus;</button>
+                        <a href="https://www.openstreetmap.org/?mlat=${co.lat}&mlon=${co.lng}#map=15/${co.lat}/${co.lng}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline">Open Map</a>
                         <button type="button" class="btn btn-sm btn-outline" id="locateMeBtnDetail">${icon('navigation', 13)} ${ui.userLocation ? 'Update Distance' : 'My Distance'}</button>
                         <button type="button" class="btn btn-sm btn-outline" data-copy-address="${esc(co.address || co.location)}">Copy Address</button>
                         <a href="${esc(buildDirectionsUrl(co))}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary">${icon('navigation', 13)} Get Directions</a>
@@ -6325,6 +6329,14 @@ function attachViewListeners() {
     renderMain();
   });
   document.getElementById('locateMeBtnDetail')?.addEventListener('click', requestUserLiveLocation);
+  document.getElementById('cpMapZoomInBtn')?.addEventListener('click', () => {
+    ui.cpMapDelta = Math.max(0.003, ui.cpMapDelta / 2);
+    renderMain();
+  });
+  document.getElementById('cpMapZoomOutBtn')?.addEventListener('click', () => {
+    ui.cpMapDelta = Math.min(0.12, ui.cpMapDelta * 2);
+    renderMain();
+  });
 
   // Notification center listeners
   document.getElementById('pageMarkAllReadBtn')?.addEventListener('click', () => {
