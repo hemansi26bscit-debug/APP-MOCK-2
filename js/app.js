@@ -6,6 +6,8 @@ import {
   INITIAL_INTERVIEWS,
   INITIAL_CONVERSATIONS,
   INITIAL_NOTIFICATIONS,
+  INITIAL_ADMIN_USERS,
+  INITIAL_REPORTS,
   DEFAULT_PROFILE,
   CATEGORIES,
   WORK_MODES,
@@ -64,6 +66,8 @@ function loadState() {
     interviews: structuredClone(INITIAL_INTERVIEWS),
     conversations: structuredClone(INITIAL_CONVERSATIONS),
     notifications: structuredClone(INITIAL_NOTIFICATIONS),
+    adminUsers: structuredClone(INITIAL_ADMIN_USERS),
+    reports: structuredClone(INITIAL_REPORTS),
     notifPrefs: {
       job: true,
       application: true,
@@ -155,6 +159,8 @@ function loadState() {
       recruiterApplicants: migratedRecApplicants,
       interviews: Array.isArray(saved.interviews) ? saved.interviews : defaults.interviews,
       conversations: Array.isArray(saved.conversations) ? saved.conversations : defaults.conversations,
+      adminUsers: Array.isArray(saved.adminUsers) ? saved.adminUsers : defaults.adminUsers,
+      reports: Array.isArray(saved.reports) ? saved.reports : defaults.reports,
       notifications: mergedNotifs,
       notifPrefs: { ...defaults.notifPrefs, ...(saved.notifPrefs || {}) },
       profile: {
@@ -222,6 +228,9 @@ const ui = {
   activeCompanyId: null,
   compSearch: '',
   compIndustry: 'All',
+  // Admin dashboard state
+  adminTab: 'users',
+  adminSearch: '',
 };
 
 function persist() {
@@ -242,6 +251,8 @@ function persist() {
       interviews: state.interviews,
       conversations: state.conversations,
       notifications: state.notifications,
+      adminUsers: state.adminUsers,
+      reports: state.reports,
       notifPrefs: state.notifPrefs,
       profile: state.profile,
     }));
@@ -413,11 +424,13 @@ function renderShell() {
 
   document.getElementById('modeCandidateBtn')?.classList.toggle('active', state.mode === 'candidate');
   document.getElementById('modeRecruiterBtn')?.classList.toggle('active', state.mode === 'recruiter');
+  document.getElementById('modeAdminBtn')?.classList.toggle('active', state.mode === 'admin');
 
   const totalUnreadMessages = (state.conversations || []).reduce(
     (sum, c) => sum + (state.mode === 'recruiter' ? c.unreadRecruiter || 0 : c.unreadCandidate || 0),
     0
   );
+  const openReportsCount = (state.reports || []).filter((r) => r.status === 'Open').length;
 
   const candidateNav = [
     { id: 'discover', label: 'Dashboard', icon: 'compass' },
@@ -435,7 +448,14 @@ function renderShell() {
     { id: 'companies', label: 'Companies', icon: 'building' },
   ];
 
-  const items = state.mode === 'recruiter' ? recruiterNav : candidateNav;
+  const adminNav = [
+    { id: 'admin', label: 'Admin Console', icon: 'shield', count: openReportsCount },
+    { id: 'companies', label: 'Employers', icon: 'building' },
+    { id: 'search', label: 'All Jobs', icon: 'briefcase' },
+    { id: 'notifications', label: 'Alerts', icon: 'bell' },
+  ];
+
+  const items = state.mode === 'admin' ? adminNav : state.mode === 'recruiter' ? recruiterNav : candidateNav;
 
   const desktopNav = document.getElementById('desktopNav');
   if (desktopNav) {
@@ -454,9 +474,11 @@ function renderShell() {
 
   const mobileNav = document.getElementById('mobileNav');
   if (mobileNav) {
-    const mItems = state.mode === 'recruiter'
-      ? recruiterNav
-      : [
+    const mItems = state.mode === 'admin'
+      ? adminNav
+      : state.mode === 'recruiter'
+        ? recruiterNav
+        : [
           { id: 'discover', label: 'Home', icon: 'compass' },
           { id: 'search', label: 'Search', icon: 'search' },
           { id: 'saved', label: 'Saved', icon: 'bookmark' },
@@ -4586,12 +4608,341 @@ function renderMessagesView() {
   `;
 }
 
+// ============================================================================
+// Admin Dashboard (Manage Users, Employers, Jobs & Reports)
+// ============================================================================
+
+function exportAdminReport() {
+  const payload = {
+    generatedAt: new Date().toISOString(),
+    summary: {
+      totalUsers: (state.adminUsers || []).length,
+      activeUsers: (state.adminUsers || []).filter((u) => u.status === 'Active').length,
+      totalEmployers: state.companies.length,
+      verifiedEmployers: state.companies.filter((c) => c.verified).length,
+      totalJobs: state.jobs.length,
+      pausedJobs: state.jobs.filter((j) => j.paused).length,
+      totalApplications: state.applications.length,
+      openReports: (state.reports || []).filter((r) => r.status === 'Open').length,
+    },
+    users: state.adminUsers,
+    employers: state.companies.map(({ id, name, industry, location, verified, rating }) => ({ id, name, industry, location, verified, rating })),
+    reports: state.reports,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `JOBORA_Admin_Report_${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  showToast('Exported Admin Report (.json)');
+}
+
+function renderAdminView() {
+  const users = state.adminUsers || [];
+  const companies = state.companies || [];
+  const jobs = state.jobs || [];
+  const reports = state.reports || [];
+
+  const openReports = reports.filter((r) => r.status === 'Open').length;
+  const activeUsers = users.filter((u) => u.status === 'Active').length;
+  const verifiedEmployers = companies.filter((c) => c.verified).length;
+  const pausedJobs = jobs.filter((j) => j.paused).length;
+
+  const q = ui.adminSearch.trim().toLowerCase();
+  const filteredUsers = users.filter((u) => !q || `${u.name} ${u.email} ${u.role} ${u.location} ${u.status}`.toLowerCase().includes(q));
+  const filteredCompanies = companies.filter((c) => !q || `${c.name} ${c.industry} ${c.location}`.toLowerCase().includes(q));
+  const filteredJobs = jobs.filter((j) => {
+    if (!q) return true;
+    const co = getCompany(j.companyId);
+    return `${j.title} ${co.name} ${j.category} ${j.location}`.toLowerCase().includes(q);
+  });
+  const filteredReports = reports.filter((r) => !q || `${r.title} ${r.target} ${r.reporter} ${r.category} ${r.status}`.toLowerCase().includes(q));
+
+  const tabs = [
+    { id: 'users', label: 'Users', icon: 'users', count: users.length },
+    { id: 'employers', label: 'Employers', icon: 'building', count: companies.length },
+    { id: 'jobs', label: 'Jobs', icon: 'briefcase', count: jobs.length },
+    { id: 'reports', label: 'Reports', icon: 'alertTriangle', count: openReports },
+  ];
+
+  let tableHtml = '';
+
+  if (ui.adminTab === 'users') {
+    tableHtml = `
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Role</th>
+              <th>Location</th>
+              <th>Joined</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              filteredUsers.length > 0
+                ? filteredUsers
+                    .map(
+                      (u) => `
+                        <tr class="${u.status === 'Suspended' ? 'job-row-paused' : ''}">
+                          <td>
+                            <div class="cand-cell">
+                              <span class="avatar-circle soft">${esc(u.initials || getInitials(u.name))}</span>
+                              <div>
+                                <strong>${esc(u.name)} ${u.verified ? `<span class="verified-dot">${icon('shield', 13)}</span>` : ''}</strong>
+                                <div class="cand-sub">${esc(u.email)}</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td><span class="pill ${u.role === 'Employer' ? 'indigo' : 'blue'}">${esc(u.role)}</span></td>
+                          <td>${esc(u.location)}</td>
+                          <td>${esc(u.joined)}</td>
+                          <td><span class="pill ${u.status === 'Active' ? 'emerald' : 'rose'}">${esc(u.status)}</span></td>
+                          <td>
+                            <div style="display:flex;gap:6px;flex-wrap:nowrap;">
+                              <button type="button" class="btn btn-sm ${u.status === 'Active' ? 'btn-outline' : 'btn-secondary'}" data-admin-toggle-user="${esc(u.id)}">
+                                ${u.status === 'Active' ? 'Suspend' : 'Activate'}
+                              </button>
+                              <button type="button" class="btn btn-sm btn-danger-ghost" data-admin-delete-user="${esc(u.id)}" aria-label="Delete ${esc(u.name)}">${icon('trash', 14)}</button>
+                            </div>
+                          </td>
+                        </tr>
+                      `
+                    )
+                    .join('')
+                : `<tr><td colspan="6" style="text-align:center;color:#64748B;padding:30px;">No users matched your search.</td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+    `;
+  } else if (ui.adminTab === 'employers') {
+    tableHtml = `
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Employer</th>
+              <th>Industry</th>
+              <th>Location</th>
+              <th>Open Jobs</th>
+              <th>Verification</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              filteredCompanies.length > 0
+                ? filteredCompanies
+                    .map((c) => {
+                      const openCount = jobs.filter((j) => j.companyId === c.id && !j.paused).length;
+                      return `
+                        <tr>
+                          <td>
+                            <div class="cand-cell">
+                              <span class="company-logo" style="width:38px;height:38px;font-size:12px;border-radius:10px;background:${c.gradient}">${esc(c.initials)}</span>
+                              <div>
+                                <strong>${esc(c.name)}</strong>
+                                <div class="cand-sub">${esc(c.size)} &bull; ${c.rating} ★</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td>${esc(c.industry)}</td>
+                          <td>${esc(c.location)}</td>
+                          <td><span class="pill blue">${openCount} open</span></td>
+                          <td><span class="pill ${c.verified ? 'emerald' : 'amber'}">${c.verified ? 'Verified' : 'Pending'}</span></td>
+                          <td>
+                            <div style="display:flex;gap:6px;flex-wrap:nowrap;">
+                              <button type="button" class="btn btn-sm ${c.verified ? 'btn-outline' : 'btn-primary'}" data-admin-verify-co="${esc(c.id)}">
+                                ${c.verified ? 'Unverify' : 'Verify'}
+                              </button>
+                              <button type="button" class="btn btn-sm btn-outline" data-open-company="${esc(c.id)}">Profile</button>
+                              <button type="button" class="btn btn-sm btn-danger-ghost" data-admin-delete-co="${esc(c.id)}" aria-label="Remove ${esc(c.name)}">${icon('trash', 14)}</button>
+                            </div>
+                          </td>
+                        </tr>
+                      `;
+                    })
+                    .join('')
+                : `<tr><td colspan="6" style="text-align:center;color:#64748B;padding:30px;">No employers matched your search.</td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+    `;
+  } else if (ui.adminTab === 'jobs') {
+    tableHtml = `
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Job Posting</th>
+              <th>Company</th>
+              <th>Category</th>
+              <th>Salary</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              filteredJobs.length > 0
+                ? filteredJobs
+                    .map((j) => {
+                      const co = getCompany(j.companyId);
+                      return `
+                        <tr class="${j.paused ? 'job-row-paused' : ''}">
+                          <td><strong>${esc(j.title)}</strong><div class="cand-sub">${esc(j.location)} &bull; ${esc(j.workMode)}</div></td>
+                          <td>${esc(co.name)}</td>
+                          <td><span class="pill blue">${esc(j.category)}</span></td>
+                          <td>${esc(j.salaryLabel)}</td>
+                          <td><span class="pill ${j.paused ? 'amber' : 'emerald'}">${j.paused ? 'Paused' : 'Live'}</span></td>
+                          <td>
+                            <div style="display:flex;gap:6px;flex-wrap:nowrap;">
+                              <button type="button" class="btn btn-sm btn-outline" data-toggle-job-pause="${esc(j.id)}">${j.paused ? 'Reopen' : 'Pause'}</button>
+                              <button type="button" class="btn btn-sm btn-outline" data-open-job="${esc(j.id)}">Preview</button>
+                              <button type="button" class="btn btn-sm btn-danger-ghost" data-delete-job="${esc(j.id)}" aria-label="Delete ${esc(j.title)}">${icon('trash', 14)}</button>
+                            </div>
+                          </td>
+                        </tr>
+                      `;
+                    })
+                    .join('')
+                : `<tr><td colspan="6" style="text-align:center;color:#64748B;padding:30px;">No job postings matched your search.</td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+    `;
+  } else {
+    tableHtml = `
+      <div class="admin-reports-list">
+        ${
+          filteredReports.length > 0
+            ? filteredReports
+                .map((r) => {
+                  const sevCls = r.severity === 'High' ? 'rose' : r.severity === 'Medium' ? 'amber' : 'blue';
+                  const stCls = r.status === 'Resolved' ? 'emerald' : r.status === 'Dismissed' ? '' : 'amber';
+                  return `
+                    <article class="admin-report-card ${r.status === 'Open' ? 'is-open' : ''}">
+                      <div class="admin-report-body">
+                        <div class="admin-report-tags">
+                          <span class="pill ${sevCls}">${esc(r.severity)} Severity</span>
+                          <span class="pill blue">${esc(r.category)}</span>
+                          <span class="pill ${stCls}">${esc(r.status)}</span>
+                        </div>
+                        <h3>${esc(r.title)}</h3>
+                        <div class="cand-sub"><strong>Target:</strong> ${esc(r.target)} &bull; <strong>Reported by:</strong> ${esc(r.reporter)} &bull; ${esc(r.date)}</div>
+                        <p>${esc(r.description)}</p>
+                      </div>
+                      <div class="admin-report-actions">
+                        ${r.status !== 'Resolved' ? `<button type="button" class="btn btn-sm btn-primary" data-admin-report-status="${esc(r.id)}" data-new-status="Resolved">${icon('check', 13)} Resolve</button>` : ''}
+                        ${r.status === 'Open' ? `<button type="button" class="btn btn-sm btn-outline" data-admin-report-status="${esc(r.id)}" data-new-status="Dismissed">Dismiss</button>` : ''}
+                        <button type="button" class="btn btn-sm btn-danger-ghost" data-admin-delete-report="${esc(r.id)}" aria-label="Delete report">${icon('trash', 14)}</button>
+                      </div>
+                    </article>
+                  `;
+                })
+                .join('')
+            : `<div style="padding:32px;text-align:center;color:#64748B;">No moderation reports found.</div>`
+        }
+      </div>
+    `;
+  }
+
+  return `
+    <div class="page-header">
+      <div class="container page-header-inner">
+        <div>
+          <div class="page-eyebrow">${icon('shield', 12)} Platform Governance</div>
+          <h1>Admin Dashboard</h1>
+          <p>Manage registered users, verify employers, moderate job postings, and resolve platform reports.</p>
+        </div>
+        <button type="button" class="btn btn-primary" id="adminExportBtn">
+          ${icon('download', 16)} Export Report (.json)
+        </button>
+      </div>
+    </div>
+
+    <section class="container">
+      <!-- 4 Live Admin KPI Cards -->
+      <div class="dash-kpi-grid" style="margin-bottom:22px;">
+        <button type="button" class="dash-kpi-card status-kpi-card ${ui.adminTab === 'users' ? 'active-blue' : ''}" data-admin-tab="users">
+          <span class="dash-kpi-icon blue">${icon('users', 19)}</span>
+          <div class="dash-kpi-copy">
+            <strong>${users.length}</strong>
+            <span>Users (${activeUsers} active)</span>
+          </div>
+        </button>
+
+        <button type="button" class="dash-kpi-card status-kpi-card ${ui.adminTab === 'employers' ? 'active-emerald' : ''}" data-admin-tab="employers">
+          <span class="dash-kpi-icon emerald">${icon('building', 19)}</span>
+          <div class="dash-kpi-copy">
+            <strong>${companies.length}</strong>
+            <span>Employers (${verifiedEmployers} verified)</span>
+          </div>
+        </button>
+
+        <button type="button" class="dash-kpi-card status-kpi-card ${ui.adminTab === 'jobs' ? 'active-amber' : ''}" data-admin-tab="jobs">
+          <span class="dash-kpi-icon sky">${icon('briefcase', 19)}</span>
+          <div class="dash-kpi-copy">
+            <strong>${jobs.length}</strong>
+            <span>Jobs (${pausedJobs} paused)</span>
+          </div>
+        </button>
+
+        <button type="button" class="dash-kpi-card status-kpi-card ${ui.adminTab === 'reports' ? 'active-rose' : ''}" data-admin-tab="reports">
+          <span class="dash-kpi-icon rose-kpi">${icon('alertTriangle', 19)}</span>
+          <div class="dash-kpi-copy">
+            <strong>${openReports}</strong>
+            <span>Open Reports (${reports.length} total)</span>
+          </div>
+        </button>
+      </div>
+
+      <!-- Main Admin Console Panel -->
+      <div class="panel-card">
+        <div class="panel-header">
+          <div class="tabs-bar" style="margin-bottom:0;">
+            ${tabs
+              .map(
+                (t) => `
+                  <button type="button" class="tab-btn ${ui.adminTab === t.id ? 'active' : ''}" data-admin-tab="${esc(t.id)}">
+                    ${icon(t.icon, 14)}
+                    <span>${esc(t.label)}</span>
+                    <span class="tab-count">${t.count}</span>
+                  </button>
+                `
+              )
+              .join('')}
+          </div>
+          <div class="saved-search-wrap" style="min-width:240px;max-width:300px;padding:7px 12px;">
+            ${icon('search', 15)}
+            <input type="text" id="adminSearchInput" placeholder="Search ${esc(ui.adminTab)}…" value="${esc(ui.adminSearch)}" autocomplete="off" />
+          </div>
+        </div>
+        ${tableHtml}
+      </div>
+    </section>
+  `;
+}
+
 function renderMain() {
   renderShell();
   const main = document.getElementById('mainContent');
   if (!main) return;
 
   switch (state.view) {
+    case 'admin':
+      main.innerHTML = renderAdminView();
+      break;
     case 'notifications':
       main.innerHTML = renderNotificationsView();
       break;
@@ -5133,11 +5484,17 @@ function navigate(view) {
 
 function switchMode(mode) {
   state.mode = mode;
-  state.view = mode === 'recruiter' ? 'recruiter' : 'discover';
+  state.view = mode === 'admin' ? 'admin' : mode === 'recruiter' ? 'recruiter' : 'discover';
   persist();
   renderMain();
   window.scrollTo({ top: 0, behavior: 'smooth' });
-  showToast(mode === 'recruiter' ? 'Switched to Recruiter Studio' : 'Switched to Candidate Mode');
+  showToast(
+    mode === 'admin'
+      ? 'Switched to Admin Dashboard'
+      : mode === 'recruiter'
+        ? 'Switched to Employer Dashboard'
+        : 'Switched to Candidate Mode'
+  );
 }
 
 function toggleSave(jobId) {
@@ -5376,6 +5733,26 @@ function attachViewListeners() {
     ui.minSalary = Number(e.target.value);
     renderMain();
   });
+
+  // Admin dashboard search & export
+  const adminSearch = document.getElementById('adminSearchInput');
+  if (adminSearch) {
+    let at;
+    adminSearch.addEventListener('input', (e) => {
+      ui.adminSearch = e.target.value;
+      clearTimeout(at);
+      at = setTimeout(() => {
+        const caret = e.target.selectionStart;
+        renderMain();
+        const next = document.getElementById('adminSearchInput');
+        if (next) {
+          next.focus();
+          next.setSelectionRange(caret, caret);
+        }
+      }, 220);
+    });
+  }
+  document.getElementById('adminExportBtn')?.addEventListener('click', exportAdminReport);
 
   // Companies directory listeners
   const compSearch = document.getElementById('compSearchInput');
@@ -5963,6 +6340,86 @@ document.addEventListener('click', (e) => {
     return;
   }
 
+  // Admin Dashboard Actions
+  const adminTabEl = target.closest('[data-admin-tab]');
+  if (adminTabEl) {
+    ui.adminTab = adminTabEl.dataset.adminTab;
+    ui.adminSearch = '';
+    renderMain();
+    return;
+  }
+
+  const toggleUserEl = target.closest('[data-admin-toggle-user]');
+  if (toggleUserEl) {
+    const u = (state.adminUsers || []).find((x) => x.id === toggleUserEl.dataset.adminToggleUser);
+    if (u) {
+      u.status = u.status === 'Active' ? 'Suspended' : 'Active';
+      persist();
+      renderMain();
+      showToast(`${u.name} is now ${u.status}`);
+    }
+    return;
+  }
+
+  const delUserEl = target.closest('[data-admin-delete-user]');
+  if (delUserEl) {
+    const id = delUserEl.dataset.adminDeleteUser;
+    const u = (state.adminUsers || []).find((x) => x.id === id);
+    state.adminUsers = (state.adminUsers || []).filter((x) => x.id !== id);
+    persist();
+    renderMain();
+    if (u) showToast(`Removed user ${u.name}`);
+    return;
+  }
+
+  const verifyCoEl = target.closest('[data-admin-verify-co]');
+  if (verifyCoEl) {
+    const co = state.companies.find((c) => c.id === verifyCoEl.dataset.adminVerifyCo);
+    if (co) {
+      co.verified = !co.verified;
+      persist();
+      renderMain();
+      showToast(`${co.name} ${co.verified ? 'verified' : 'set to pending verification'}`);
+    }
+    return;
+  }
+
+  const delCoEl = target.closest('[data-admin-delete-co]');
+  if (delCoEl) {
+    const id = delCoEl.dataset.adminDeleteCo;
+    const co = state.companies.find((c) => c.id === id);
+    if (state.companies.length <= 1) {
+      showToast('At least one employer must remain.', 'error');
+      return;
+    }
+    state.companies = state.companies.filter((c) => c.id !== id);
+    persist();
+    renderMain();
+    if (co) showToast(`Removed employer ${co.name}`);
+    return;
+  }
+
+  const repStatusEl = target.closest('[data-admin-report-status]');
+  if (repStatusEl) {
+    const r = (state.reports || []).find((x) => x.id === repStatusEl.dataset.adminReportStatus);
+    if (r) {
+      r.status = repStatusEl.dataset.newStatus;
+      persist();
+      renderMain();
+      showToast(`Report marked ${r.status}`);
+    }
+    return;
+  }
+
+  const delRepEl = target.closest('[data-admin-delete-report]');
+  if (delRepEl) {
+    state.reports = (state.reports || []).filter((x) => x.id !== delRepEl.dataset.adminDeleteReport);
+    persist();
+    renderMain();
+    showToast('Report deleted');
+    return;
+  }
+
   // Company directory & full profile actions
   const followCoEl = target.closest('[data-follow-company]');
   if (followCoEl) {
@@ -6114,6 +6571,7 @@ document.getElementById('brandHome')?.addEventListener('click', (e) => {
 
 document.getElementById('modeCandidateBtn')?.addEventListener('click', () => switchMode('candidate'));
 document.getElementById('modeRecruiterBtn')?.addEventListener('click', () => switchMode('recruiter'));
+document.getElementById('modeAdminBtn')?.addEventListener('click', () => switchMode('admin'));
 document.getElementById('profileQuickBtn')?.addEventListener('click', () => {
   state.mode = 'candidate';
   navigate('profile');
