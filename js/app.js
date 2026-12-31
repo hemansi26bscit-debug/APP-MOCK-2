@@ -251,6 +251,7 @@ const ui = {
   compSearch: '',
   compIndustry: 'All',
   compViewMode: 'grid', // 'grid' | 'map'
+  compSortByDistance: false,
   mapSelectedCoId: 'cloudwave',
   userLocation: null, // { lat, lng }
   // Admin dashboard state
@@ -2199,8 +2200,9 @@ function requestUserLiveLocation() {
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       ui.userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      ui.compSortByDistance = true;
       renderMain();
-      showToast('Live location enabled — distances updated!');
+      showToast('Live location enabled — sorted by nearest offices!');
     },
     () => {
       showToast('Location access denied — showing HQ maps without distance.', 'error');
@@ -2221,6 +2223,18 @@ function renderCompaniesView() {
     return true;
   });
 
+  if (ui.userLocation && ui.compSortByDistance) {
+    filtered.sort((a, b) => {
+      const da = typeof a.lat === 'number' && typeof a.lng === 'number'
+        ? haversineKm(ui.userLocation.lat, ui.userLocation.lng, a.lat, a.lng)
+        : Infinity;
+      const db = typeof b.lat === 'number' && typeof b.lng === 'number'
+        ? haversineKm(ui.userLocation.lat, ui.userLocation.lng, b.lat, b.lng)
+        : Infinity;
+      return da - db;
+    });
+  }
+
   const selectedMapCo =
     filtered.find((c) => c.id === ui.mapSelectedCoId) ||
     filtered[0] ||
@@ -2239,6 +2253,7 @@ function renderCompaniesView() {
           <button type="button" class="btn btn-sm ${ui.userLocation ? 'btn-applied' : 'btn-outline'}" id="locateMeBtn">
             ${icon('navigation', 14)} ${ui.userLocation ? 'Live Distance On' : 'Use My Location'}
           </button>
+          ${ui.userLocation ? `<button type="button" class="btn btn-sm ${ui.compSortByDistance ? 'btn-secondary' : 'btn-outline'}" id="sortDistanceBtn">${ui.compSortByDistance ? 'Nearest First' : 'Default Order'}</button>` : ''}
           <div class="role-switch" role="group" aria-label="Switch companies view">
             <button type="button" class="role-switch-btn ${ui.compViewMode === 'grid' ? 'active' : ''}" data-comp-view="grid">Grid</button>
             <button type="button" class="role-switch-btn ${ui.compViewMode === 'map' ? 'active' : ''}" data-comp-view="map">Live Map</button>
@@ -6305,6 +6320,10 @@ function attachViewListeners() {
   });
   document.getElementById('cpPostJobBtn')?.addEventListener('click', openPostJobModal);
   document.getElementById('locateMeBtn')?.addEventListener('click', requestUserLiveLocation);
+  document.getElementById('sortDistanceBtn')?.addEventListener('click', () => {
+    ui.compSortByDistance = !ui.compSortByDistance;
+    renderMain();
+  });
   document.getElementById('locateMeBtnDetail')?.addEventListener('click', requestUserLiveLocation);
 
   // Notification center listeners
