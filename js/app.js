@@ -2369,6 +2369,7 @@ function renderCompaniesView() {
                             <div class="company-cover-wrap" style="background:${c.gradient}">
                               ${c.photo ? `<img src="${esc(c.photo)}" alt="${esc(c.name)} office" class="company-cover-img" loading="lazy" />` : ''}
                               <div class="company-cover-scrim" aria-hidden="true"></div>
+                              <button type="button" class="company-cover-map-btn" data-jump-map="${esc(c.id)}" aria-label="View ${esc(c.name)} on live map" title="View on Live Map">${icon('mapPin', 12)} Map</button>
                               <span class="rating-pill company-cover-rating">${icon('starFilled', 13)} ${c.rating}</span>
                             </div>
                             <div class="company-card-body">
@@ -7045,6 +7046,16 @@ document.addEventListener('click', (e) => {
   if (mapSelEl) {
     ui.mapSelectedCoId = mapSelEl.dataset.mapSelectCo;
     renderMain();
+    return;
+  }
+
+  const jumpMapEl = target.closest('[data-jump-map]');
+  if (jumpMapEl) {
+    e.stopPropagation();
+    ui.mapSelectedCoId = jumpMapEl.dataset.jumpMap;
+    ui.compViewMode = 'map';
+    renderMain();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
   }
 
