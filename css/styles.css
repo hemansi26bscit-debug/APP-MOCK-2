@@ -5143,3 +5143,411 @@ kbd {
   flex: 1 1 130px;
   min-width: 125px;
 }
+
+/* ==========================================================================
+   JOBORA Detailed Job Information Page
+   ========================================================================== */
+
+.jd-top-strip {
+  padding: 22px 0 28px;
+  background:
+    radial-gradient(ellipse 70% 80% at 10% -20%, rgba(56, 189, 248, 0.16), transparent 58%),
+    linear-gradient(180deg, #FFFFFF 0%, #F2F7FF 100%);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.jd-breadcrumb-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.jd-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--navy-800);
+  background: var(--white);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-xs);
+  transition: all 0.16s ease;
+}
+
+.jd-back-btn:hover {
+  color: var(--blue-700);
+  border-color: rgba(37, 99, 235, 0.28);
+  background: var(--ice-50);
+  transform: translateX(-2px);
+}
+
+.jd-breadcrumbs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--slate-500);
+}
+
+.jd-breadcrumbs strong {
+  color: var(--navy-900);
+  font-weight: 600;
+}
+
+.jd-hero-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 22px;
+  padding: 28px 30px;
+  border-radius: 22px;
+  background: var(--white);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 18px 38px -18px rgba(11, 27, 59, 0.16);
+}
+
+.jd-hero-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+  flex: 1 1 460px;
+  min-width: 0;
+}
+
+.jd-logo {
+  width: 68px;
+  height: 68px;
+  border-radius: 18px;
+  font-size: 22px;
+}
+
+.jd-tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+
+.jd-title {
+  font-size: clamp(24px, 3.6vw, 34px);
+  font-weight: 800;
+  color: var(--navy-950);
+  line-height: 1.12;
+}
+
+.jd-company-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 8px;
+  font-size: 14.5px;
+  color: var(--slate-600);
+}
+
+.jd-company-line strong {
+  color: var(--navy-900);
+}
+
+.jd-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--amber-600);
+  font-weight: 700;
+}
+
+.jd-pills-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.jd-hero-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  min-width: 220px;
+}
+
+.jd-secondary-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* 2-Column Editorial Layout */
+.jd-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 24px;
+  padding-top: 26px;
+  align-items: start;
+}
+
+.jd-main-col {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.jd-section-card {
+  background: var(--white);
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
+  padding: 26px 28px;
+  box-shadow: var(--shadow-xs);
+}
+
+.jd-section-card h2 {
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--navy-950);
+  margin-bottom: 14px;
+}
+
+.jd-lead-text {
+  font-size: 15.5px;
+  line-height: 1.72;
+  color: var(--slate-700);
+}
+
+.jd-list li {
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.jd-skill {
+  padding: 7px 13px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.jd-benefits-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 10px;
+}
+
+.jd-benefit-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--ice-50);
+  border: 1px solid rgba(37, 99, 235, 0.14);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--navy-900);
+}
+
+.jd-benefit-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--white);
+  color: var(--blue-600);
+  flex-shrink: 0;
+}
+
+.jd-similar-section {
+  margin-top: 8px;
+}
+
+/* Sticky Right Rail */
+.jd-side-col {
+  position: sticky;
+  top: calc(var(--topbar-height) + 20px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.jd-rail-card {
+  background: var(--white);
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
+  padding: 22px;
+  box-shadow: var(--shadow-sm);
+}
+
+.jd-rail-card h3 {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--navy-900);
+  margin-bottom: 14px;
+}
+
+.jd-apply-card {
+  border-top: 4px solid var(--blue-600);
+}
+
+.jd-apply-head {
+  margin-bottom: 16px;
+}
+
+.jd-salary-big {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 800;
+  color: var(--navy-950);
+  letter-spacing: -0.02em;
+}
+
+.jd-salary-sub {
+  font-size: 12.5px;
+  color: var(--slate-500);
+}
+
+.jd-resume-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--slate-500);
+}
+
+.jd-applied-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 13px;
+  border-radius: 12px;
+  background: var(--emerald-50);
+  border: 1px solid var(--emerald-200);
+  color: var(--emerald-600);
+  margin-bottom: 12px;
+}
+
+.jd-applied-note strong {
+  display: block;
+  font-size: 13.5px;
+}
+
+.jd-applied-note span {
+  display: block;
+  font-size: 12px;
+  color: var(--slate-600);
+}
+
+.jd-match-card {
+  background: linear-gradient(155deg, #EFF6FF 0%, #FFFFFF 100%);
+  border-color: rgba(37, 99, 235, 0.2);
+}
+
+.jd-match-copy {
+  font-size: 13px;
+  color: var(--slate-600);
+  line-height: 1.5;
+  margin-bottom: 6px;
+}
+
+.jd-facts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.jd-facts-list div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13.5px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--slate-100);
+}
+
+.jd-facts-list div:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.jd-facts-list span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--slate-500);
+}
+
+.jd-facts-list strong {
+  color: var(--navy-900);
+  font-weight: 700;
+}
+
+.jd-co-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.jd-co-head h3 {
+  margin-bottom: 2px;
+}
+
+.jd-co-about {
+  font-size: 13.5px;
+  color: var(--slate-600);
+  line-height: 1.55;
+}
+
+.jd-co-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--slate-500);
+}
+
+@media (max-width: 1024px) {
+  .jd-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .jd-side-col {
+    position: static;
+  }
+}
+
+@media (max-width: 680px) {
+  .jd-hero-card {
+    padding: 20px;
+  }
+
+  .jd-hero-main {
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .jd-hero-actions {
+    width: 100%;
+  }
+
+  .jd-section-card {
+    padding: 20px;
+  }
+
+  .jd-breadcrumbs {
+    display: none;
+  }
+}

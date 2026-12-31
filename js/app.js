@@ -102,6 +102,8 @@ const ui = {
   recruiterStageFilter: 'All',
   mobileFiltersOpen: false,
   drawerJobId: null,
+  activeJobId: null,
+  prevView: 'discover',
   // Dedicated Job Search page state
   advKeyword: '',
   advCompany: '',
@@ -1640,12 +1642,293 @@ function renderSearchView() {
   `;
 }
 
+// ============================================================================
+// Detailed Full-Page Job Information View
+// ============================================================================
+
+function openJobDetailPage(jobId) {
+  const job = state.jobs.find((j) => j.id === jobId);
+  if (!job) return;
+  if (state.view !== 'job-detail') {
+    ui.prevView = state.view;
+  }
+  ui.activeJobId = jobId;
+  closeDrawer();
+  state.view = 'job-detail';
+  persist();
+  renderMain();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function getViewLabel(viewId) {
+  const map = {
+    discover: 'Dashboard',
+    search: 'Search Jobs',
+    saved: 'Saved Jobs',
+    applications: 'Applications',
+    companies: 'Companies',
+    recruiter: 'Recruiter Studio',
+    profile: 'Profile',
+  };
+  return map[viewId] || 'Dashboard';
+}
+
+function renderJobDetailView() {
+  const job = state.jobs.find((j) => j.id === ui.activeJobId) || state.jobs[0];
+  if (!job) {
+    return `
+      <section class="container" style="padding-top:48px;">
+        <div class="empty-state">
+          <div class="empty-icon">${icon('briefcase', 26)}</div>
+          <h3>Job posting not found</h3>
+          <p>This opportunity may have been filled or removed.</p>
+          <button type="button" class="btn btn-primary" data-nav="discover">Back to Dashboard</button>
+        </div>
+      </section>
+    `;
+  }
+
+  const company = getCompany(job.companyId);
+  const saved = isJobSaved(job.id);
+  const application = getApplication(job.id);
+  const match = computeMatch(job);
+  const userSkills = (state.profile.skills || []).map((s) => s.toLowerCase());
+  const matchedSkills = (job.skills || []).filter((s) =>
+    userSkills.some((u) => u === s.toLowerCase() || s.toLowerCase().includes(u) || u.includes(s.toLowerCase()))
+  );
+  const missingSkills = (job.skills || []).filter((s) => !matchedSkills.includes(s));
+
+  const similarJobs = state.jobs
+    .filter((j) => j.id !== job.id && (j.category === job.category || j.companyId === job.companyId))
+    .sort((a, b) => computeMatch(b) - computeMatch(a))
+    .slice(0, 3);
+
+  const backTarget = ui.prevView && ui.prevView !== 'job-detail' ? ui.prevView : 'discover';
+
+  return `
+    <section class="jd-top-strip">
+      <div class="container">
+        <div class="jd-breadcrumb-row">
+          <button type="button" class="jd-back-btn" id="jdBackBtn" data-jd-back="${esc(backTarget)}">
+            ${icon('arrowLeft', 16)}
+            <span>Back to ${esc(getViewLabel(backTarget))}</span>
+          </button>
+          <nav class="jd-breadcrumbs" aria-label="Breadcrumb">
+            <span>JOBORA</span>
+            <span>/</span>
+            <button type="button" class="link-btn" data-jd-cat="${esc(job.category)}">${esc(job.category)}</button>
+            <span>/</span>
+            <strong>${esc(job.title)}</strong>
+          </nav>
+        </div>
+
+        <div class="jd-hero-card">
+          <div class="jd-hero-main">
+            <div class="company-logo jd-logo" style="background:${company.gradient}">${esc(company.initials)}</div>
+            <div class="jd-hero-copy">
+              <div class="jd-tag-row">
+                ${job.featured ? `<span class="pill blue">${icon('sparkles', 12)} Featured Role</span>` : ''}
+                ${job.urgent ? `<span class="pill rose">Actively Hiring</span>` : ''}
+                <span class="pill">${esc(job.category)}</span>
+              </div>
+              <h1 class="jd-title">${esc(job.title)}</h1>
+              <div class="jd-company-line">
+                <strong>${esc(company.name)}</strong>
+                ${company.verified ? `<span class="verified-dot" title="Verified Employer">${icon('shield', 15)}</span>` : ''}
+                <span>&bull;</span>
+                <span>${icon('mapPin', 14)} ${esc(job.location)}</span>
+                <span>&bull;</span>
+                <span class="jd-rating">${icon('starFilled', 13)} ${company.rating}</span>
+              </div>
+              <div class="jd-pills-row">
+                <span class="pill salary">${icon('dollar', 13)} ${esc(job.salaryLabel)} / year</span>
+                <span class="pill blue">${icon('globe', 13)} ${esc(job.workMode)}</span>
+                <span class="pill">${icon('briefcase', 13)} ${esc(job.type)}</span>
+                <span class="pill">${icon('award', 13)} ${esc(job.experience)}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="jd-hero-actions">
+            ${
+              application
+                ? `<button type="button" class="btn btn-lg btn-applied" data-nav="applications">${icon('checkCircle', 18)} Applied (${esc(application.status)})</button>`
+                : `<button type="button" class="btn btn-lg btn-primary" data-quick-apply="${esc(job.id)}">${icon('send', 17)} Apply Now</button>`
+            }
+            <div class="jd-secondary-actions">
+              <button type="button" class="btn btn-outline" data-toggle-save="${esc(job.id)}">
+                ${icon(saved ? 'bookmarkFilled' : 'bookmark', 16)} ${saved ? 'Saved' : 'Save Role'}
+              </button>
+              <button type="button" class="btn btn-outline" id="jdShareBtn" data-share-job="${esc(job.title)}">
+                ${icon('share', 16)} Share
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="container jd-layout">
+      <!-- Left Editorial Detail Column -->
+      <div class="jd-main-col">
+        <article class="jd-section-card">
+          <h2>About the Role</h2>
+          <p class="jd-lead-text">${esc(job.summary)}</p>
+        </article>
+
+        <article class="jd-section-card">
+          <h2>Key Responsibilities</h2>
+          <ul class="drawer-bullets jd-list">
+            ${(job.responsibilities || [])
+              .map((item) => `<li><span class="bullet-icon">${icon('checkCircle', 17)}</span><span>${esc(item)}</span></li>`)
+              .join('')}
+          </ul>
+        </article>
+
+        <article class="jd-section-card">
+          <h2>Requirements &amp; Qualifications</h2>
+          <ul class="drawer-bullets jd-list">
+            ${(job.requirements || [])
+              .map((item) => `<li><span class="bullet-icon">${icon('chevronRight', 17)}</span><span>${esc(item)}</span></li>`)
+              .join('')}
+          </ul>
+        </article>
+
+        <article class="jd-section-card">
+          <h2>Required Skills</h2>
+          <div class="job-skills" style="gap:8px;">
+            ${(job.skills || [])
+              .map((s) => {
+                const isMatched = matchedSkills.includes(s);
+                return `<span class="skill-chip jd-skill ${isMatched ? 'matched' : ''}">${isMatched ? '✓ ' : ''}${esc(s)}</span>`;
+              })
+              .join('')}
+          </div>
+        </article>
+
+        <article class="jd-section-card">
+          <h2>Perks &amp; Benefits</h2>
+          <div class="jd-benefits-grid">
+            ${(job.benefits || [])
+              .map(
+                (b) => `
+                  <div class="jd-benefit-item">
+                    <span class="jd-benefit-icon">${icon('check', 14)}</span>
+                    <span>${esc(b)}</span>
+                  </div>
+                `
+              )
+              .join('')}
+          </div>
+        </article>
+
+        ${
+          similarJobs.length > 0
+            ? `
+              <div class="jd-similar-section">
+                <div class="section-head-row" style="margin-bottom:14px;">
+                  <div>
+                    <div class="page-eyebrow">More Like This</div>
+                    <h2>Similar Opportunities</h2>
+                  </div>
+                </div>
+                <div class="jobs-list">
+                  ${similarJobs.map(renderJobCard).join('')}
+                </div>
+              </div>
+            `
+            : ''
+        }
+      </div>
+
+      <!-- Right Sticky Summary & Apply Rail -->
+      <aside class="jd-side-col" aria-label="Job summary and apply">
+        <div class="jd-rail-card jd-apply-card">
+          <div class="jd-apply-head">
+            <span class="jd-salary-big">${esc(job.salaryLabel)}</span>
+            <span class="jd-salary-sub">Estimated annual compensation</span>
+          </div>
+          ${
+            application
+              ? `
+                <div class="jd-applied-note">
+                  ${icon('checkCircle', 18)}
+                  <div>
+                    <strong>Application submitted</strong>
+                    <span>Status: ${esc(application.status)} &bull; Applied ${esc(application.appliedDate)}</span>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-secondary btn-lg" style="width:100%;" data-nav="applications">Track Application</button>
+              `
+              : `
+                <button type="button" class="btn btn-primary btn-lg" style="width:100%;" data-quick-apply="${esc(job.id)}">
+                  ${icon('send', 17)} Apply Now
+                </button>
+                <p class="jd-resume-hint">${icon('fileText', 14)} Applies with <strong>${esc(state.profile.resumeName)}</strong></p>
+              `
+          }
+          <button type="button" class="btn btn-outline" style="width:100%;margin-top:10px;" data-toggle-save="${esc(job.id)}">
+            ${icon(saved ? 'bookmarkFilled' : 'bookmark', 16)} ${saved ? 'Saved to Shortlist' : 'Save for Later'}
+          </button>
+        </div>
+
+        <div class="jd-rail-card jd-match-card">
+          <div class="match-card-top">
+            <strong>${icon('sparkles', 15)} Skill Match Score</strong>
+            <span class="match-badge ${match >= 85 ? 'high' : ''}">${match}% fit</span>
+          </div>
+          <div class="match-bar"><div class="match-bar-fill" style="width:${match}%"></div></div>
+          <p class="jd-match-copy">
+            You match <strong>${matchedSkills.length} of ${(job.skills || []).length}</strong> core skills listed for this role.
+            ${missingSkills.length > 0 ? ` Consider adding <em>${esc(missingSkills[0])}</em> to your profile.` : ' Outstanding alignment!'}
+          </p>
+          <button type="button" class="link-btn" style="padding-left:0;" data-nav="profile">Update my skills &rarr;</button>
+        </div>
+
+        <div class="jd-rail-card">
+          <h3>Job Overview</h3>
+          <div class="jd-facts-list">
+            <div><span>${icon('calendar', 14)} Posted</span><strong>${esc(formatDaysAgo(job.postedDaysAgo))}</strong></div>
+            <div><span>${icon('users', 14)} Applicants</span><strong>${job.applicantsCount} applied</strong></div>
+            <div><span>${icon('layers', 14)} Category</span><strong>${esc(job.category)}</strong></div>
+            <div><span>${icon('award', 14)} Experience</span><strong>${esc(job.experience)}</strong></div>
+            <div><span>${icon('briefcase', 14)} Job Type</span><strong>${esc(job.type)}</strong></div>
+            <div><span>${icon('globe', 14)} Work Mode</span><strong>${esc(job.workMode)}</strong></div>
+          </div>
+        </div>
+
+        <div class="jd-rail-card">
+          <div class="jd-co-head">
+            <div class="company-logo" style="background:${company.gradient}">${esc(company.initials)}</div>
+            <div>
+              <h3>${esc(company.name)}</h3>
+              <span class="cand-sub">${esc(company.industry)} &bull; ${company.rating} ★</span>
+            </div>
+          </div>
+          <p class="jd-co-about">${esc(company.about)}</p>
+          <div class="jd-co-meta">
+            <span>${esc(company.size)}</span>
+            <span>&bull;</span>
+            <span>Founded ${esc(company.founded)}</span>
+          </div>
+          <button type="button" class="btn btn-sm btn-secondary" style="width:100%;margin-top:12px;" data-view-company-jobs="${esc(company.id)}">
+            View All Roles at ${esc(company.name)}
+          </button>
+        </div>
+      </aside>
+    </section>
+  `;
+}
+
 function renderMain() {
   renderShell();
   const main = document.getElementById('mainContent');
   if (!main) return;
 
   switch (state.view) {
+    case 'job-detail':
+      main.innerHTML = renderJobDetailView();
+      break;
     case 'search':
       main.innerHTML = renderSearchView();
       break;
@@ -2585,10 +2868,34 @@ document.addEventListener('click', (e) => {
     return;
   }
 
-  // Open job detail drawer
+  // Share job button on Job Information Page
+  const shareEl = target.closest('[data-share-job]');
+  if (shareEl) {
+    const title = shareEl.dataset.shareJob;
+    navigator.clipboard?.writeText(window.location.href).catch(() => {});
+    showToast(`Link copied for "${title}"`);
+    return;
+  }
+
+  // Back button on Job Information Page
+  const jdBackEl = target.closest('[data-jd-back]');
+  if (jdBackEl) {
+    navigate(jdBackEl.dataset.jdBack || 'discover');
+    return;
+  }
+
+  // Breadcrumb category link on Job Information Page
+  const jdCatEl = target.closest('[data-jd-cat]');
+  if (jdCatEl) {
+    ui.category = jdCatEl.dataset.jdCat;
+    navigate('discover');
+    return;
+  }
+
+  // Open full-page Job Information view
   const openJobEl = target.closest('[data-open-job]');
   if (openJobEl) {
-    openJobDrawer(openJobEl.dataset.openJob);
+    openJobDetailPage(openJobEl.dataset.openJob);
     return;
   }
 });
@@ -2687,7 +2994,7 @@ document.addEventListener('keydown', (e) => {
       cards[ui.kbdIndex]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     } else if (e.key === 'Enter' && ui.kbdIndex >= 0 && cards[ui.kbdIndex]) {
       e.preventDefault();
-      openJobDrawer(cards[ui.kbdIndex].dataset.openJob);
+      openJobDetailPage(cards[ui.kbdIndex].dataset.openJob);
     } else if (e.key.toLowerCase() === 's' && ui.kbdIndex >= 0 && cards[ui.kbdIndex]) {
       e.preventDefault();
       toggleSave(cards[ui.kbdIndex].dataset.openJob);
@@ -2696,7 +3003,7 @@ document.addEventListener('keydown', (e) => {
   }
 
   if (e.key === 'Enter' && document.activeElement?.dataset?.openJob) {
-    openJobDrawer(document.activeElement.dataset.openJob);
+    openJobDetailPage(document.activeElement.dataset.openJob);
   }
 });
 
