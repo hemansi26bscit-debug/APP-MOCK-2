@@ -154,10 +154,18 @@ function loadState() {
       }
     }
 
+    const mergedCompanies = Array.isArray(saved.companies)
+      ? saved.companies.map((c) => {
+          const seed = INITIAL_COMPANIES.find((s) => s.id === c.id);
+          return seed && !c.photo ? { ...c, photo: seed.photo } : c;
+        })
+      : defaults.companies;
+
     return {
       ...defaults,
       ...saved,
       jobs: mergedJobs,
+      companies: mergedCompanies,
       applications: migratedApps,
       recruiterApplicants: migratedRecApplicants,
       interviews: Array.isArray(saved.interviews) ? saved.interviews : defaults.interviews,
@@ -2164,24 +2172,28 @@ function renderCompaniesView() {
                   const openCount = state.jobs.filter((j) => j.companyId === c.id && !j.paused).length;
                   const following = (state.followedCompanyIds || []).includes(c.id);
                   return `
-                    <article class="company-card company-card-clickable" data-open-company="${esc(c.id)}" role="button" tabindex="0">
-                      <div class="company-card-top">
-                        <div class="company-logo lg" style="background:${c.gradient}">${esc(c.initials)}</div>
-                        <div style="display:flex;align-items:center;gap:6px;">
-                          <span class="rating-pill">${icon('starFilled', 13)} ${c.rating}</span>
-                          <button type="button" class="btn btn-sm ${following ? 'btn-applied' : 'btn-outline'}" data-follow-company="${esc(c.id)}" style="padding:4px 10px;font-size:11.5px;">
+                    <article class="company-card company-card-with-photo company-card-clickable" data-open-company="${esc(c.id)}" role="button" tabindex="0">
+                      <div class="company-cover-wrap" style="background:${c.gradient}">
+                        ${c.photo ? `<img src="${esc(c.photo)}" alt="${esc(c.name)} office" class="company-cover-img" loading="lazy" />` : ''}
+                        <div class="company-cover-scrim" aria-hidden="true"></div>
+                        <span class="rating-pill company-cover-rating">${icon('starFilled', 13)} ${c.rating}</span>
+                      </div>
+                      <div class="company-card-body">
+                        <div class="company-card-top" style="margin-top:-32px;margin-bottom:10px;position:relative;z-index:2;">
+                          <div class="company-logo lg" style="background:${c.gradient};border:3.5px solid #fff;">${esc(c.initials)}</div>
+                          <button type="button" class="btn btn-sm ${following ? 'btn-applied' : 'btn-outline'}" data-follow-company="${esc(c.id)}" style="padding:5px 12px;font-size:12px;background:${following ? '' : '#fff'};">
                             ${following ? 'Following' : 'Follow'}
                           </button>
                         </div>
-                      </div>
-                      <h3>${esc(c.name)} ${c.verified ? `<span class="verified-dot">${icon('shield', 15)}</span>` : ''}</h3>
-                      <div class="company-meta">${esc(c.industry)} &bull; ${icon('mapPin', 12)} ${esc(c.location)}</div>
-                      <p class="company-about">${esc(c.about)}</p>
-                      <div class="company-card-footer">
-                        <span class="pill blue">${openCount} available ${openCount === 1 ? 'job' : 'jobs'}</span>
-                        <button type="button" class="btn btn-sm btn-secondary" data-open-company="${esc(c.id)}">
-                          View Profile ${icon('chevronRight', 14)}
-                        </button>
+                        <h3>${esc(c.name)} ${c.verified ? `<span class="verified-dot">${icon('shield', 15)}</span>` : ''}</h3>
+                        <div class="company-meta">${esc(c.industry)} &bull; ${icon('mapPin', 12)} ${esc(c.location)}</div>
+                        <p class="company-about">${esc(c.about)}</p>
+                        <div class="company-card-footer">
+                          <span class="pill blue">${openCount} available ${openCount === 1 ? 'job' : 'jobs'}</span>
+                          <button type="button" class="btn btn-sm btn-secondary" data-open-company="${esc(c.id)}">
+                            View Profile ${icon('chevronRight', 14)}
+                          </button>
+                        </div>
                       </div>
                     </article>
                   `;
@@ -2228,8 +2240,9 @@ function renderCompanyDetailView() {
         </div>
 
         <div class="cp-hero-card">
-          <div class="cp-cover" style="background:${co.gradient}">
-            <div class="cp-cover-grid" aria-hidden="true"></div>
+          <div class="cp-cover cp-cover-photo" style="background:${co.gradient}">
+            ${co.photo ? `<img src="${esc(co.photo)}" alt="${esc(co.name)} headquarters" class="cp-cover-img" />` : ''}
+            <div class="cp-cover-scrim" aria-hidden="true"></div>
           </div>
           <div class="cp-hero-body">
             <div class="cp-logo-row">
@@ -4322,23 +4335,26 @@ function renderJobDetailView() {
           </div>
         </div>
 
-        <div class="jd-rail-card">
-          <div class="jd-co-head">
-            <div class="company-logo" style="background:${company.gradient}">${esc(company.initials)}</div>
-            <div>
-              <h3>${esc(company.name)}</h3>
-              <span class="cand-sub">${esc(company.industry)} &bull; ${company.rating} ★</span>
+        <div class="jd-rail-card jd-co-photo-card">
+          ${company.photo ? `<div class="jd-co-banner"><img src="${esc(company.photo)}" alt="${esc(company.name)} office" loading="lazy" /></div>` : ''}
+          <div class="jd-co-card-inner">
+            <div class="jd-co-head">
+              <div class="company-logo" style="background:${company.gradient}">${esc(company.initials)}</div>
+              <div>
+                <h3>${esc(company.name)}</h3>
+                <span class="cand-sub">${esc(company.industry)} &bull; ${company.rating} ★</span>
+              </div>
             </div>
+            <p class="jd-co-about">${esc(company.about)}</p>
+            <div class="jd-co-meta">
+              <span>${esc(company.size)}</span>
+              <span>&bull;</span>
+              <span>Founded ${esc(company.founded)}</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-secondary" style="width:100%;margin-top:12px;" data-view-company-jobs="${esc(company.id)}">
+              View All Roles at ${esc(company.name)}
+            </button>
           </div>
-          <p class="jd-co-about">${esc(company.about)}</p>
-          <div class="jd-co-meta">
-            <span>${esc(company.size)}</span>
-            <span>&bull;</span>
-            <span>Founded ${esc(company.founded)}</span>
-          </div>
-          <button type="button" class="btn btn-sm btn-secondary" style="width:100%;margin-top:12px;" data-view-company-jobs="${esc(company.id)}">
-            View All Roles at ${esc(company.name)}
-          </button>
         </div>
       </aside>
     </section>

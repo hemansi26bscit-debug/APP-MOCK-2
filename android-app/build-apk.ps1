@@ -26,6 +26,9 @@ New-Item -ItemType Directory -Force -Path $BuildDir, "$BuildDir\compiled-res", "
 Copy-Item -Force (Join-Path $Root "index.html") "$BuildDir\assets\www\index.html"
 Copy-Item -Force (Join-Path $Root "css\styles.css") "$BuildDir\assets\www\css\styles.css"
 Copy-Item -Force (Join-Path $Root "js\*.js") "$BuildDir\assets\www\js\"
+if (Test-Path (Join-Path $Root "assets")) {
+  Copy-Item -Recurse -Force (Join-Path $Root "assets") "$BuildDir\assets\www\assets"
+}
 
 # 2. Compile Android resources with aapt2
 Write-Host "[1/6] Compiling Android resources..."

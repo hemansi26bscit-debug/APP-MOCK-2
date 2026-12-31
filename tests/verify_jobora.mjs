@@ -247,7 +247,15 @@ await test('Static HTTP server serves index.html, CSS, and all JS modules with 2
   }
 });
 
-// 9. Navigation Route Integrity Check
+// 9. Company Photos Asset Integrity Check
+await test('All seeded companies have valid local office photo assets', () => {
+  for (const co of INITIAL_COMPANIES) {
+    assert.ok(co.photo, `Company ${co.id} is missing photo path`);
+    assert.ok(existsSync(path.join(ROOT, co.photo)), `Missing photo file: ${co.photo}`);
+  }
+});
+
+// 10. Navigation Route Integrity Check
 await test('Every data-nav target maps to a valid view branch in renderMain()', () => {
   const navTargets = [...new Set([...(html + jsApp).matchAll(/data-nav="([a-z-]+)"/g)].map((m) => m[1]))];
   const viewCases = new Set([...jsApp.matchAll(/case '([a-z-]+)':/g)].map((m) => m[1]));

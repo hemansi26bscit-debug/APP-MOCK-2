@@ -7444,3 +7444,100 @@ html, body {
     gap: 6px;
   }
 }
+
+/* ==========================================================================
+   Company Office Photos (Directory Cards, Profile Cover & Job Page)
+   ========================================================================== */
+
+.company-card-with-photo {
+  padding: 0;
+  overflow: hidden;
+}
+
+.company-cover-wrap {
+  position: relative;
+  height: 146px;
+  overflow: hidden;
+}
+
+.company-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.35s ease;
+}
+
+.company-card-with-photo:hover .company-cover-img {
+  transform: scale(1.05);
+}
+
+.company-cover-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(11, 27, 59, 0.14) 0%, rgba(11, 27, 59, 0.42) 100%);
+  pointer-events: none;
+}
+
+.company-cover-rating {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(8px);
+  box-shadow: var(--shadow-xs);
+}
+
+.company-card-body {
+  padding: 0 20px 20px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+/* Company Profile Hero Photo Cover */
+.cp-cover.cp-cover-photo {
+  height: 220px;
+}
+
+.cp-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cp-cover-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(11, 27, 59, 0.12) 0%, rgba(11, 27, 59, 0.56) 100%);
+  pointer-events: none;
+}
+
+/* Job Detail Rail Company Banner */
+.jd-co-photo-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.jd-co-banner {
+  height: 118px;
+  overflow: hidden;
+}
+
+.jd-co-banner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.jd-co-card-inner {
+  padding: 18px 20px 20px;
+}
+
+@media (max-width: 600px) {
+  .cp-cover.cp-cover-photo {
+    height: 160px;
+  }
+}
