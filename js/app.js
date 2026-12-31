@@ -78,7 +78,16 @@ function loadState() {
       ...defaults,
       ...saved,
       jobs: mergedJobs,
-      profile: { ...defaults.profile, ...(saved.profile || {}) },
+      profile: {
+        ...defaults.profile,
+        ...(saved.profile || {}),
+        workHistory: Array.isArray(saved.profile?.workHistory)
+          ? saved.profile.workHistory
+          : defaults.profile.workHistory,
+        education: Array.isArray(saved.profile?.education)
+          ? saved.profile.education
+          : defaults.profile.education,
+      },
     };
   } catch {
     return defaults;
@@ -259,7 +268,15 @@ function renderShell() {
   if (brandLogo) brandLogo.innerHTML = brandLogoSvg(34);
   if (footerLogo) footerLogo.innerHTML = brandLogoSvg(28);
   if (notifIcon) notifIcon.innerHTML = icon('bell', 18);
-  if (topbarAvatar) topbarAvatar.textContent = getInitials(state.profile.name);
+  if (topbarAvatar) {
+    if (state.profile.photoUrl) {
+      topbarAvatar.classList.add('has-photo');
+      topbarAvatar.innerHTML = `<img src="${esc(state.profile.photoUrl)}" alt="${esc(state.profile.name)}" class="profile-photo-img" />`;
+    } else {
+      topbarAvatar.classList.remove('has-photo');
+      topbarAvatar.textContent = getInitials(state.profile.name);
+    }
+  }
 
   document.getElementById('modeCandidateBtn')?.classList.toggle('active', state.mode === 'candidate');
   document.getElementById('modeRecruiterBtn')?.classList.toggle('active', state.mode === 'recruiter');
@@ -438,11 +455,13 @@ function getProfileCompleteness() {
     Boolean(p.location?.trim()),
     Boolean(p.bio?.trim() && p.bio.trim().length >= 20),
     (p.skills || []).length >= 3,
+    (p.workHistory || []).length >= 1,
+    (p.education || []).length >= 1,
     Boolean(p.resumeName?.trim()),
+    Boolean(p.photoUrl),
     Boolean(state.authUser?.verified),
   ];
-  const score = Math.round((checks.filter(Boolean).length / checks.length) * 100);
-  return score;
+  return Math.round((checks.filter(Boolean).length / checks.length) * 100);
 }
 
 function renderRecommendedCard(job) {
@@ -1244,30 +1263,63 @@ function renderRecruiterView() {
 
 function renderProfileView() {
   const p = state.profile;
+  const completeness = getProfileCompleteness();
+  const workHistory = p.workHistory || [];
+  const education = p.education || [];
+  const suggestedSkills = ['Python', 'AWS', 'Docker', 'Next.js', 'UX Research', 'Tailwind CSS', 'PostgreSQL', 'Agile']
+    .filter((sk) => !(p.skills || []).some((cur) => cur.toLowerCase() === sk.toLowerCase()))
+    .slice(0, 6);
 
   return `
     <div class="page-header">
       <div class="container page-header-inner">
         <div>
           <div class="page-eyebrow">Your Talent Identity</div>
-          <h1>Candidate Profile</h1>
-          <p>Skills you add here power JOBORA’s personalized job match scores in real time.</p>
+          <h1>Job Seeker Profile</h1>
+          <p>Keep your photo, experience, education, and skills updated to unlock higher match scores.</p>
         </div>
-        ${p.openToWork ? `<span class="pill emerald">${icon('checkCircle', 14)} Open to Work</span>` : `<span class="pill">Not actively looking</span>`}
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <span class="pill blue">${icon('sparkles', 13)} ${completeness}% complete</span>
+          ${p.openToWork ? `<span class="pill emerald">${icon('checkCircle', 14)} Open to Work</span>` : `<span class="pill">Not actively looking</span>`}
+        </div>
       </div>
     </div>
 
     <section class="container">
       <div class="profile-layout">
+        <!-- Left Identity & Photo Card -->
         <aside class="profile-summary-card">
           <div class="profile-cover"></div>
           <div class="profile-summary-body">
-            <div class="avatar-circle lg">${esc(getInitials(p.name))}</div>
-            <h2 style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
+            <div class="profile-avatar-wrap">
+              <div class="avatar-circle lg ${p.photoUrl ? 'has-photo' : ''}">
+                ${p.photoUrl ? `<img src="${esc(p.photoUrl)}" alt="${esc(p.name)} profile photo" class="profile-photo-img" />` : esc(getInitials(p.name))}
+              </div>
+              <label class="profile-photo-trigger" title="Upload profile photo" aria-label="Upload profile photo">
+                ${icon('camera', 14)}
+                <input type="file" id="profilePhotoInput" accept="image/png,image/jpeg,image/webp" class="hidden" />
+              </label>
+            </div>
+
+            <div class="profile-photo-actions">
+              <label class="btn btn-sm btn-secondary" style="cursor:pointer;">
+                ${icon('camera', 14)} ${p.photoUrl ? 'Change Photo' : 'Upload Photo'}
+                <input type="file" id="profilePhotoInputBtn" accept="image/png,image/jpeg,image/webp" class="hidden" />
+              </label>
+              ${p.photoUrl ? `<button type="button" class="btn btn-sm btn-danger-ghost" id="removePhotoBtn">Remove</button>` : ''}
+            </div>
+
+            <h2 style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:14px;">
               <span>${esc(p.name)}</span>
               ${state.authUser?.verified ? `<span class="pill emerald" style="font-size:11px;padding:3px 9px;" title="Verified via ${esc(state.authUser.verifiedChannel || 'email')}">${icon('shield', 12)} Verified</span>` : ''}
             </h2>
             <p class="profile-headline">${esc(p.headline)}</p>
+
+            <div class="profile-mini-stats">
+              <div><strong>${(p.skills || []).length}</strong><span>Skills</span></div>
+              <div><strong>${workHistory.length}</strong><span>Roles</span></div>
+              <div><strong>${education.length}</strong><span>Degrees</span></div>
+            </div>
 
             <div class="profile-info-list">
               <div>${icon('mapPin', 15)} <span>${esc(p.location)}</span></div>
@@ -1279,93 +1331,332 @@ function renderProfileView() {
           </div>
         </aside>
 
-        <form class="profile-form-card" id="profileForm">
-          <div class="toggle-row">
-            <div>
-              <strong>Open to new opportunities</strong>
-              <span>Let verified recruiters know you’re open to interviews.</span>
-            </div>
-            <label class="switch" aria-label="Toggle open to work">
-              <input type="checkbox" id="profOpenToWork" ${p.openToWork ? 'checked' : ''} />
-              <span class="switch-slider"></span>
-            </label>
-          </div>
-
-          <div class="form-grid">
-            <div class="form-field">
-              <label for="profName">Full Name</label>
-              <input type="text" id="profName" class="text-input" value="${esc(p.name)}" required />
-            </div>
-            <div class="form-field">
-              <label for="profEmail">Email Address</label>
-              <input type="email" id="profEmail" class="text-input" value="${esc(p.email)}" required />
-            </div>
-            <div class="form-field full">
-              <label for="profHeadline">Professional Headline</label>
-              <input type="text" id="profHeadline" class="text-input" value="${esc(p.headline)}" />
-            </div>
-            <div class="form-field">
-              <label for="profLocation">Preferred Location</label>
-              <input type="text" id="profLocation" class="text-input" value="${esc(p.location)}" />
-            </div>
-            <div class="form-field">
-              <label for="profExperience">Experience</label>
-              <input type="text" id="profExperience" class="text-input" value="${esc(p.experience)}" />
-            </div>
-            <div class="form-field full">
-              <label for="profSalary">Expected Salary Range</label>
-              <input type="text" id="profSalary" class="text-input" value="${esc(p.expectedSalary)}" />
-            </div>
-            <div class="form-field full">
-              <label for="profBio">About / Summary</label>
-              <textarea id="profBio" class="textarea-input">${esc(p.bio)}</textarea>
-            </div>
-
-            <div class="form-field full">
-              <label>Skills (used to calculate match score)</label>
-              <div class="skills-editor" id="skillsEditor">
-                ${(p.skills || [])
-                  .map(
-                    (s) => `
-                      <span class="skill-removable">
-                        ${esc(s)}
-                        <button type="button" data-remove-skill="${esc(s)}" aria-label="Remove ${esc(s)}">${icon('x', 13)}</button>
-                      </span>
-                    `
-                  )
-                  .join('')}
-              </div>
-              <div class="inline-add">
-                <input type="text" id="newSkillInput" class="text-input" placeholder="Add a skill (e.g. Python, Next.js, AWS)" />
-                <button type="button" class="btn btn-secondary" id="addSkillBtn">Add</button>
-              </div>
-            </div>
-
-            <div class="form-field full">
-              <label>Resume / CV</label>
-              <div class="resume-box">
-                <div class="resume-box-info">
-                  <span class="resume-icon">${icon('fileText', 20)}</span>
-                  <div>
-                    <strong id="profileResumeLabel" style="font-size:14px;">${esc(p.resumeName)}</strong>
-                    <div style="font-size:12px;color:#64748B;">PDF or DOCX • Ready for One-Click Apply</div>
-                  </div>
+        <!-- Right Editable Profile Sections Stack -->
+        <div class="profile-main-stack">
+          <!-- Basic Info, Bio & Resume Card -->
+          <form class="profile-form-card" id="profileForm">
+            <div class="profile-section-head">
+              <div class="profile-section-title">
+                <span class="profile-section-icon">${icon('user', 18)}</span>
+                <div>
+                  <h3>Personal Details &amp; Summary</h3>
+                  <span>Shown to verified employers when you apply</span>
                 </div>
-                <label class="btn btn-sm btn-outline" style="cursor:pointer;">
-                  ${icon('upload', 14)} Replace
-                  <input type="file" id="profileResumeInput" accept=".pdf,.doc,.docx" class="hidden" />
-                </label>
+              </div>
+              <button type="submit" class="btn btn-sm btn-primary">Save Changes</button>
+            </div>
+
+            <div class="toggle-row">
+              <div>
+                <strong>Open to new opportunities</strong>
+                <span>Let verified recruiters know you’re open to interviews.</span>
+              </div>
+              <label class="switch" aria-label="Toggle open to work">
+                <input type="checkbox" id="profOpenToWork" ${p.openToWork ? 'checked' : ''} />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="profName">Full Name</label>
+                <input type="text" id="profName" class="text-input" value="${esc(p.name)}" required />
+              </div>
+              <div class="form-field">
+                <label for="profEmail">Email Address</label>
+                <input type="email" id="profEmail" class="text-input" value="${esc(p.email)}" required />
+              </div>
+              <div class="form-field full">
+                <label for="profHeadline">Professional Headline</label>
+                <input type="text" id="profHeadline" class="text-input" value="${esc(p.headline)}" />
+              </div>
+              <div class="form-field">
+                <label for="profLocation">Preferred Location</label>
+                <input type="text" id="profLocation" class="text-input" value="${esc(p.location)}" />
+              </div>
+              <div class="form-field">
+                <label for="profExperience">Total Experience</label>
+                <input type="text" id="profExperience" class="text-input" value="${esc(p.experience)}" />
+              </div>
+              <div class="form-field full">
+                <label for="profSalary">Expected Salary Range</label>
+                <input type="text" id="profSalary" class="text-input" value="${esc(p.expectedSalary)}" />
+              </div>
+              <div class="form-field full">
+                <label for="profBio">About / Bio</label>
+                <textarea id="profBio" class="textarea-input">${esc(p.bio)}</textarea>
+              </div>
+              <div class="form-field full">
+                <label>Resume / CV</label>
+                <div class="resume-box">
+                  <div class="resume-box-info">
+                    <span class="resume-icon">${icon('fileText', 20)}</span>
+                    <div>
+                      <strong id="profileResumeLabel" style="font-size:14px;">${esc(p.resumeName)}</strong>
+                      <div style="font-size:12px;color:#64748B;">PDF or DOCX • Ready for One-Click Apply</div>
+                    </div>
+                  </div>
+                  <label class="btn btn-sm btn-outline" style="cursor:pointer;">
+                    ${icon('upload', 14)} Replace
+                    <input type="file" id="profileResumeInput" accept=".pdf,.doc,.docx" class="hidden" />
+                  </label>
+                </div>
               </div>
             </div>
-          </div>
+          </form>
 
-          <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:24px;">
-            <button type="submit" class="btn btn-primary btn-lg">Save Profile Changes</button>
-          </div>
-        </form>
+          <!-- Skills Card -->
+          <section class="profile-section-card">
+            <div class="profile-section-head">
+              <div class="profile-section-title">
+                <span class="profile-section-icon">${icon('sparkles', 18)}</span>
+                <div>
+                  <h3>Skills &amp; Expertise</h3>
+                  <span>Powers real-time job match percentages across JOBORA</span>
+                </div>
+              </div>
+              <span class="pill blue">${(p.skills || []).length} added</span>
+            </div>
+
+            <div class="skills-editor" id="skillsEditor">
+              ${(p.skills || [])
+                .map(
+                  (s) => `
+                    <span class="skill-removable">
+                      ${esc(s)}
+                      <button type="button" data-remove-skill="${esc(s)}" aria-label="Remove ${esc(s)}">${icon('x', 13)}</button>
+                    </span>
+                  `
+                )
+                .join('')}
+            </div>
+
+            <div class="inline-add">
+              <input type="text" id="newSkillInput" class="text-input" placeholder="Add a skill (e.g. Python, Next.js, AWS)" />
+              <button type="button" class="btn btn-primary" id="addSkillBtn">Add Skill</button>
+            </div>
+
+            ${
+              suggestedSkills.length > 0
+                ? `
+                  <div class="suggested-skills-row">
+                    <span class="suggested-label">Suggested:</span>
+                    ${suggestedSkills
+                      .map((sk) => `<button type="button" class="quick-chip" data-suggest-skill="${esc(sk)}">+ ${esc(sk)}</button>`)
+                      .join('')}
+                  </div>
+                `
+                : ''
+            }
+          </section>
+
+          <!-- Work Experience Timeline Card -->
+          <section class="profile-section-card">
+            <div class="profile-section-head">
+              <div class="profile-section-title">
+                <span class="profile-section-icon">${icon('briefcase', 18)}</span>
+                <div>
+                  <h3>Work Experience</h3>
+                  <span>Highlight your roles, internships, and key impact</span>
+                </div>
+              </div>
+              <button type="button" class="btn btn-sm btn-secondary" id="addExperienceBtn">${icon('plus', 14)} Add Experience</button>
+            </div>
+
+            <div class="timeline-list">
+              ${
+                workHistory.length > 0
+                  ? workHistory
+                      .map(
+                        (exp) => `
+                          <article class="timeline-item">
+                            <div class="timeline-copy">
+                              <strong>${esc(exp.role)}</strong>
+                              <div class="timeline-sub">
+                                <span>${esc(exp.company)}</span>
+                                ${exp.location ? `<span>&bull;</span><span style="color:#64748B;font-weight:500;">${esc(exp.location)}</span>` : ''}
+                              </div>
+                              <span class="timeline-period">${icon('calendar', 12)} ${esc(exp.period)}</span>
+                              ${exp.summary ? `<p class="timeline-desc">${esc(exp.summary)}</p>` : ''}
+                            </div>
+                            <button type="button" class="btn btn-sm btn-danger-ghost" data-delete-exp="${esc(exp.id)}" aria-label="Remove ${esc(exp.role)}">
+                              ${icon('trash', 15)}
+                            </button>
+                          </article>
+                        `
+                      )
+                      .join('')
+                  : `<p style="color:#64748B;font-size:13.5px;">No experience added yet. Add an internship, freelance project, or full-time role.</p>`
+              }
+            </div>
+          </section>
+
+          <!-- Education Timeline Card -->
+          <section class="profile-section-card">
+            <div class="profile-section-head">
+              <div class="profile-section-title">
+                <span class="profile-section-icon">${icon('graduationCap', 18)}</span>
+                <div>
+                  <h3>Education</h3>
+                  <span>Degrees, certifications, and academic achievements</span>
+                </div>
+              </div>
+              <button type="button" class="btn btn-sm btn-secondary" id="addEducationBtn">${icon('plus', 14)} Add Education</button>
+            </div>
+
+            <div class="timeline-list">
+              ${
+                education.length > 0
+                  ? education
+                      .map(
+                        (edu) => `
+                          <article class="timeline-item edu">
+                            <div class="timeline-copy">
+                              <strong>${esc(edu.degree)}</strong>
+                              <div class="timeline-sub">
+                                <span>${esc(edu.school)}</span>
+                                ${edu.grade ? `<span class="pill blue" style="padding:2px 8px;font-size:11px;">${esc(edu.grade)}</span>` : ''}
+                              </div>
+                              <span class="timeline-period">${icon('calendar', 12)} ${esc(edu.period)}</span>
+                              ${edu.notes ? `<p class="timeline-desc">${esc(edu.notes)}</p>` : ''}
+                            </div>
+                            <button type="button" class="btn btn-sm btn-danger-ghost" data-delete-edu="${esc(edu.id)}" aria-label="Remove ${esc(edu.degree)}">
+                              ${icon('trash', 15)}
+                            </button>
+                          </article>
+                        `
+                      )
+                      .join('')
+                  : `<p style="color:#64748B;font-size:13.5px;">No education entries added yet. Click "+ Add Education" to showcase your degree.</p>`
+              }
+            </div>
+          </section>
+        </div>
       </div>
     </section>
   `;
+}
+
+function openAddExperienceModal() {
+  openModal(`
+    <form id="addExpForm">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalTitle">Add Work Experience</h2>
+          <p>Showcase a full-time role, internship, or freelance project.</p>
+        </div>
+        <button type="button" class="icon-btn" id="closeModalBtn" aria-label="Close modal">${icon('x', 18)}</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-field full">
+            <label for="expRole">Job Title / Role *</label>
+            <input type="text" id="expRole" class="text-input" placeholder="e.g. Junior Frontend Developer" required />
+          </div>
+          <div class="form-field">
+            <label for="expCompany">Company / Organization *</label>
+            <input type="text" id="expCompany" class="text-input" placeholder="e.g. Cloudwave Systems" required />
+          </div>
+          <div class="form-field">
+            <label for="expLocation">Location</label>
+            <input type="text" id="expLocation" class="text-input" placeholder="e.g. Bengaluru, IN" />
+          </div>
+          <div class="form-field full">
+            <label for="expPeriod">Time Period *</label>
+            <input type="text" id="expPeriod" class="text-input" placeholder="e.g. Jun 2025 – Present" required />
+          </div>
+          <div class="form-field full">
+            <label for="expSummary">Highlights &amp; Impact</label>
+            <textarea id="expSummary" class="textarea-input" placeholder="Describe what you built, shipped, or improved..."></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="cancelModalBtn">Cancel</button>
+        <button type="submit" class="btn btn-primary">${icon('plus', 15)} Save Experience</button>
+      </div>
+    </form>
+  `);
+
+  document.getElementById('closeModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('cancelModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('addExpForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const entry = {
+      id: `exp-${Date.now()}`,
+      role: document.getElementById('expRole').value.trim(),
+      company: document.getElementById('expCompany').value.trim(),
+      location: document.getElementById('expLocation').value.trim(),
+      period: document.getElementById('expPeriod').value.trim(),
+      summary: document.getElementById('expSummary').value.trim(),
+    };
+    state.profile.workHistory = [entry, ...(state.profile.workHistory || [])];
+    persist();
+    closeModal();
+    renderMain();
+    showToast(`Added experience: ${entry.role}`);
+  });
+}
+
+function openAddEducationModal() {
+  openModal(`
+    <form id="addEduForm">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalTitle">Add Education</h2>
+          <p>Add your degree, diploma, or notable certification.</p>
+        </div>
+        <button type="button" class="icon-btn" id="closeModalBtn" aria-label="Close modal">${icon('x', 18)}</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-field full">
+            <label for="eduDegree">Degree / Program *</label>
+            <input type="text" id="eduDegree" class="text-input" placeholder="e.g. B.Sc. Information Technology" required />
+          </div>
+          <div class="form-field full">
+            <label for="eduSchool">Institution / University *</label>
+            <input type="text" id="eduSchool" class="text-input" placeholder="e.g. KPR College of Arts Science and Research" required />
+          </div>
+          <div class="form-field">
+            <label for="eduPeriod">Years *</label>
+            <input type="text" id="eduPeriod" class="text-input" placeholder="e.g. 2024 – 2027" required />
+          </div>
+          <div class="form-field">
+            <label for="eduGrade">GPA / Grade (Optional)</label>
+            <input type="text" id="eduGrade" class="text-input" placeholder="e.g. 9.1 CGPA or 94%" />
+          </div>
+          <div class="form-field full">
+            <label for="eduNotes">Coursework / Highlights</label>
+            <textarea id="eduNotes" class="textarea-input" placeholder="Relevant subjects, honors, or societies..."></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="cancelModalBtn">Cancel</button>
+        <button type="submit" class="btn btn-primary">${icon('plus', 15)} Save Education</button>
+      </div>
+    </form>
+  `);
+
+  document.getElementById('closeModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('cancelModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('addEduForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const entry = {
+      id: `edu-${Date.now()}`,
+      degree: document.getElementById('eduDegree').value.trim(),
+      school: document.getElementById('eduSchool').value.trim(),
+      period: document.getElementById('eduPeriod').value.trim(),
+      grade: document.getElementById('eduGrade').value.trim(),
+      notes: document.getElementById('eduNotes').value.trim(),
+    };
+    state.profile.education = [entry, ...(state.profile.education || [])];
+    persist();
+    closeModal();
+    renderMain();
+    showToast(`Added education: ${entry.degree}`);
+  });
 }
 
 // ============================================================================
@@ -2624,6 +2915,37 @@ function attachViewListeners() {
     }
   });
 
+  const handlePhotoUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('Please select a PNG, JPG, or WebP image.', 'error');
+      return;
+    }
+    if (file.size > 1.5 * 1024 * 1024) {
+      showToast('Please choose an image smaller than 1.5 MB.', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      state.profile.photoUrl = String(reader.result || '');
+      persist();
+      renderMain();
+      showToast('Profile photo updated!');
+    };
+    reader.readAsDataURL(file);
+  };
+  document.getElementById('profilePhotoInput')?.addEventListener('change', handlePhotoUpload);
+  document.getElementById('profilePhotoInputBtn')?.addEventListener('change', handlePhotoUpload);
+  document.getElementById('removePhotoBtn')?.addEventListener('click', () => {
+    state.profile.photoUrl = '';
+    persist();
+    renderMain();
+    showToast('Profile photo removed');
+  });
+  document.getElementById('addExperienceBtn')?.addEventListener('click', openAddExperienceModal);
+  document.getElementById('addEducationBtn')?.addEventListener('click', openAddEducationModal);
+
   document.getElementById('profileResumeInput')?.addEventListener('change', (e) => {
     const file = e.target.files?.[0];
     if (file) {
@@ -2717,6 +3039,39 @@ document.addEventListener('click', (e) => {
     state.profile.skills = state.profile.skills.filter((s) => s !== skill);
     persist();
     renderMain();
+    return;
+  }
+
+  // Quick add suggested skill
+  const sugSkillEl = target.closest('[data-suggest-skill]');
+  if (sugSkillEl) {
+    const skill = sugSkillEl.dataset.suggestSkill;
+    if (!state.profile.skills.some((s) => s.toLowerCase() === skill.toLowerCase())) {
+      state.profile.skills.push(skill);
+      persist();
+      renderMain();
+      showToast(`Added skill: ${skill}`);
+    }
+    return;
+  }
+
+  // Delete work experience entry
+  const delExpEl = target.closest('[data-delete-exp]');
+  if (delExpEl) {
+    state.profile.workHistory = (state.profile.workHistory || []).filter((x) => x.id !== delExpEl.dataset.deleteExp);
+    persist();
+    renderMain();
+    showToast('Experience removed');
+    return;
+  }
+
+  // Delete education entry
+  const delEduEl = target.closest('[data-delete-edu]');
+  if (delEduEl) {
+    state.profile.education = (state.profile.education || []).filter((x) => x.id !== delEduEl.dataset.deleteEdu);
+    persist();
+    renderMain();
+    showToast('Education removed');
     return;
   }
 

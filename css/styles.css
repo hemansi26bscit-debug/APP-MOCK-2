@@ -5551,3 +5551,214 @@ kbd {
     display: none;
   }
 }
+
+/* ==========================================================================
+   Enhanced Job Seeker Profile (Photo, Experience, Education & Skills)
+   ========================================================================== */
+
+.profile-avatar-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+.profile-photo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
+}
+
+.avatar-circle.has-photo {
+  padding: 0;
+  overflow: hidden;
+  background: var(--ice-100);
+}
+
+.profile-photo-trigger {
+  position: absolute;
+  right: -2px;
+  bottom: 2px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--blue-600);
+  color: var(--white);
+  border: 2.5px solid var(--white);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+
+.profile-photo-trigger:hover {
+  background: var(--blue-700);
+  transform: scale(1.08);
+}
+
+.profile-photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.profile-main-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.profile-section-card {
+  background: var(--white);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  padding: 24px 26px;
+  box-shadow: var(--shadow-sm);
+}
+
+.profile-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--slate-100);
+}
+
+.profile-section-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.profile-section-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ice-50);
+  color: var(--blue-600);
+}
+
+.profile-section-title h3 {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--navy-950);
+}
+
+.profile-section-title span {
+  display: block;
+  font-size: 12.5px;
+  color: var(--slate-500);
+}
+
+/* Experience & Education Timelines */
+.timeline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.timeline-item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--slate-50);
+  border: 1px solid var(--slate-100);
+  border-left: 3.5px solid var(--blue-500);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.timeline-item.edu {
+  border-left-color: var(--sky-500);
+}
+
+.timeline-item:hover {
+  border-color: rgba(37, 99, 235, 0.28);
+  box-shadow: var(--shadow-xs);
+}
+
+.timeline-copy strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--navy-900);
+}
+
+.timeline-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--blue-700);
+  margin-top: 2px;
+}
+
+.timeline-period {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--slate-500);
+  margin-top: 4px;
+}
+
+.timeline-desc {
+  font-size: 13.5px;
+  color: var(--slate-600);
+  margin-top: 8px;
+  line-height: 1.55;
+}
+
+.suggested-skills-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.suggested-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--slate-500);
+}
+
+.profile-mini-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--slate-100);
+  text-align: center;
+}
+
+.profile-mini-stats div strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--blue-700);
+}
+
+.profile-mini-stats div span {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--slate-500);
+}

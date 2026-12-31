@@ -759,6 +759,7 @@ export const INITIAL_NOTIFICATIONS = [
 export const DEFAULT_PROFILE = {
   name: 'Hemansi Sharma',
   initials: 'HS',
+  photoUrl: '',
   headline: 'Frontend & Product-Focused Software Engineer',
   location: 'Coimbatore, IN',
   email: 'hemansi.26bscit@kprcas.ac.in',
@@ -768,6 +769,42 @@ export const DEFAULT_PROFILE = {
   resumeName: 'Hemansi_Resume_2026.pdf',
   bio: 'Passionate about building crisp, accessible web experiences that feel effortless to use. Blending clean engineering fundamentals with modern UI craft and data-driven product thinking.',
   skills: ['React', 'JavaScript', 'TypeScript', 'CSS Architecture', 'Figma', 'SQL', 'Node.js', 'Git'],
+  workHistory: [
+    {
+      id: 'exp-1',
+      role: 'Frontend Developer Intern',
+      company: 'Cloudwave Systems',
+      location: 'Bengaluru, IN • Hybrid',
+      period: 'May 2026 – Present',
+      summary: 'Built reusable UI components in React and TypeScript, improved page load responsiveness by 28%, and collaborated closely with product designers on design system tokens.',
+    },
+    {
+      id: 'exp-2',
+      role: 'Student Web Developer',
+      company: 'KPRCAS Innovation Lab',
+      location: 'Coimbatore, IN',
+      period: 'Aug 2025 – Apr 2026',
+      summary: 'Developed campus event registration and analytics portals serving 1,500+ students with responsive layouts and accessible forms.',
+    },
+  ],
+  education: [
+    {
+      id: 'edu-1',
+      degree: 'B.Sc. Information Technology',
+      school: 'KPR College of Arts Science and Research',
+      period: '2024 – 2027',
+      grade: '9.1 CGPA',
+      notes: 'Focused on Full-Stack Web Development, Data Structures, Database Systems, and UI/UX Design.',
+    },
+    {
+      id: 'edu-2',
+      degree: 'Higher Secondary Certificate (Computer Science)',
+      school: 'National Public Senior Secondary School',
+      period: '2022 – 2024',
+      grade: '94%',
+      notes: 'Top percentile in Computer Science and Mathematics.',
+    },
+  ],
 };
 
 export const CATEGORIES = ['All', 'IT', 'Banking', 'Marketing', 'Engineering', 'Healthcare', 'Design', 'Product', 'Data'];
