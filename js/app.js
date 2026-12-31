@@ -2257,11 +2257,13 @@ function renderCompaniesView() {
     null;
   if (selectedMapCo) ui.mapSelectedCoId = selectedMapCo.id;
 
+  const openHqCount = filtered.filter((c) => getLiveOfficeStatus(c.timezone).isOpen).length;
+
   return `
     <div class="page-header">
       <div class="container page-header-inner">
         <div>
-          <div class="page-eyebrow">${icon('building', 12)} Verified Employers</div>
+          <div class="page-eyebrow">${icon('building', 12)} Verified Employers &bull; ${openHqCount} of ${filtered.length} Open Now</div>
           <h1>Company Profiles &amp; Live Locations</h1>
           <p>Explore office photos, live HQ maps, local office hours, and open roles across top employers.</p>
         </div>
