@@ -18,7 +18,7 @@ A modern, responsive job recruitment platform built with a **premium blue and wh
 9. **Industry Categories** — Curated roles across **IT, Banking, Marketing, Engineering, Healthcare**, Design, Product, and Data.
 10. **5 Multi-Facet Filters** — Salary range + presets, Location, Experience, Job Type, and Work Mode with removable chips.
 11. **Detailed Job Information Page** — Full editorial role overview, skills match breakdown, perks, similar roles, share, and sticky **Apply Now**.
-12. **Job Seeker Profile** — Profile photo upload (synced to topbar), editable bio, work experience timeline, education timeline, and dynamic skills.
+12. **Job Seeker Profile** — Profile photo upload (synced to topbar), editable bio, work experience timeline, education timeline, achievements & certifications, and dynamic skills.
 13. **Resume Center** — Drag-and-drop Upload, live inline PDF/Sheet Preview, Download (original or generated printable resume), and Replace.
 14. **Saved Jobs Hub** — Bookmarking, summary KPIs, search/filter/sort toolbar, personal prep notes, and Clear All confirmation.
 15. **Application Status Tracker** — Visual progress pipeline across **`Applied`**, **`Shortlisted`**, **`Selected`**, and **`Rejected`**.
@@ -30,7 +30,7 @@ A modern, responsive job recruitment platform built with a **premium blue and wh
 19. **Interview Scheduling** — Date, time, timezone, duration, format (`Video Call`, `Phone Call`, `In-Person`), meeting link/address, and **`.ics` calendar invite export**.
 20. **Real-Time Messaging System** — 2-pane chat with cross-tab **`BroadcastChannel`** real-time sync, read receipts (`✓✓`), typing indicator, quick replies, and resume attachments.
 21. **Categorized Notifications** — Bell unread count badge, popover, full Notification Center (**New Jobs, Applications, Interviews, Status Updates**), and preference toggles.
-22. **Company Profiles** — Searchable directory and full company pages with logo, description, location, follow toggle, and open jobs.
+22. **Company Profiles & Live Locations** — Searchable directory with bundled office photos, Grid / **Live Map** explorer (OpenStreetMap), live local office time & Open/Closed status, Haversine distance (`Use My Location`), nearest-first sorting, zoom controls, Google Maps directions, follow toggle, and open jobs.
 
 ### Governance & Core Infrastructure
 23. **Admin Dashboard** — 4-tab console to manage **Users** (suspend/activate/delete), **Employers** (verify/unverify/remove), **Jobs** (pause/reopen/delete), and **Reports** (resolve/dismiss), plus `.json` report export.
@@ -40,26 +40,42 @@ A modern, responsive job recruitment platform built with a **premium blue and wh
 
 ```
 .
-├── index.html        # App shell, Splash, Welcome, Login, Register, OTP & modals
+├── index.html          # App shell, Splash, Welcome, Login, Register, OTP & modals
+├── manifest.json       # Web app manifest for installability
 ├── css/
-│   └── styles.css    # Premium blue & white design system and responsive styles
+│   └── styles.css      # Blue & white design system, responsive, a11y & print styles
+├── assets/
+│   ├── logo.svg        # Standalone redesigned JOBORA career-ascent logo
+│   └── companies/      # Local office photography for all 8 seeded companies
 ├── js/
-│   ├── db.js         # IndexedDB structured database layer with fallback
-│   ├── auth.js       # Salted SHA-256 hashing & JWT-style session tokens
-│   ├── api.js        # Unified REST-style async API service layer
-│   ├── data.js       # Seeded jobs, companies, applicants, interviews, chats, reports
-│   ├── icons.js      # Clean inline SVG icon library and brand mark
-│   └── app.js        # Complete SPA router, state manager, and all 24 modules
+│   ├── db.js           # IndexedDB structured database layer with fallback
+│   ├── auth.js         # Salted SHA-256 hashing & JWT-style session tokens
+│   ├── api.js          # Unified REST-style async API service layer
+│   ├── data.js         # Seeded jobs, companies (coords/timezones), chats & reports
+│   ├── icons.js        # Clean inline SVG icon library and brand mark
+│   └── app.js          # Complete SPA router, state manager, and all 24 modules
+├── docs/
+│   └── API.md          # JOBORA_API endpoint & envelope reference
+├── tests/
+│   └── verify_jobora.mjs # Automated end-to-end verification suite
+├── CHANGELOG.md
+├── CONTRIBUTING.md
 ├── .gitignore
 └── README.md
 ```
 
-## Running Locally
+## Running Locally & Verifying
 
-Open `index.html` in any modern browser, or run a local static server:
+Run a local static server from the project root:
 
 ```bash
 npx serve .
 ```
 
-Inspect the live API layer anytime in the browser console via `await window.JOBORA_API.health()` or click **System status** in the app footer.
+Run the automated verification suite:
+
+```bash
+node tests/verify_jobora.mjs
+```
+
+Press `?` anywhere in the app to view keyboard shortcuts, inspect `await window.JOBORA_API.health()` in the browser console, or click **System status** in the app footer. See [docs/API.md](docs/API.md) and [CONTRIBUTING.md](CONTRIBUTING.md) for details.
