@@ -1625,6 +1625,18 @@ function openEditJobModal(jobId) {
             <label for="editSummary">Role Summary</label>
             <textarea id="editSummary" class="textarea-input" required>${esc(job.summary)}</textarea>
           </div>
+          <div class="form-field full">
+            <label for="editRequirements">Requirements (one per line)</label>
+            <textarea id="editRequirements" class="textarea-input" style="min-height:86px;">${esc((job.requirements || []).join('\n'))}</textarea>
+          </div>
+          <div class="form-field full">
+            <label for="editResponsibilities">Responsibilities (one per line)</label>
+            <textarea id="editResponsibilities" class="textarea-input" style="min-height:80px;">${esc((job.responsibilities || []).join('\n'))}</textarea>
+          </div>
+          <div class="form-field full">
+            <label for="editBenefits">Benefits &amp; Perks (comma-separated)</label>
+            <input type="text" id="editBenefits" class="text-input" value="${esc((job.benefits || []).join(', '))}" />
+          </div>
         </div>
       </div>
       <div class="modal-footer">
@@ -1634,12 +1646,16 @@ function openEditJobModal(jobId) {
     </form>
   `);
 
+  document.getElementById('appModal')?.classList.add('modal-wide');
   document.getElementById('closeModalBtn')?.addEventListener('click', closeModal);
   document.getElementById('cancelModalBtn')?.addEventListener('click', closeModal);
   document.getElementById('editJobForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const min = Number(document.getElementById('editSalMin').value);
-    const max = Math.max(min + 10, Number(document.getElementById('editSalMax').value));
+    const max = Math.max(min + 5, Number(document.getElementById('editSalMax').value));
+    const reqs = document.getElementById('editRequirements').value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const resps = document.getElementById('editResponsibilities').value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const bens = document.getElementById('editBenefits').value.split(',').map((b) => b.trim()).filter(Boolean);
     job.title = document.getElementById('editTitle').value.trim();
     job.category = document.getElementById('editCategory').value;
     job.location = document.getElementById('editLocation').value.trim();
@@ -1650,6 +1666,9 @@ function openEditJobModal(jobId) {
     job.salaryLabel = `$${min}k – $${max}k`;
     job.skills = document.getElementById('editSkills').value.split(',').map((s) => s.trim()).filter(Boolean);
     job.summary = document.getElementById('editSummary').value.trim();
+    if (reqs.length) job.requirements = reqs;
+    if (resps.length) job.responsibilities = resps;
+    if (bens.length) job.benefits = bens;
     persist();
     closeModal();
     renderMain();
@@ -3456,47 +3475,54 @@ function openApplyModal(jobId) {
 }
 
 function openPostJobModal() {
+  const uniqueLocations = Array.from(new Set(['Remote', ...state.jobs.map((j) => j.location)])).sort();
+
   openModal(`
     <form id="postJobForm">
       <div class="modal-header">
         <div>
           <h2 id="modalTitle">Post a New Job</h2>
-          <p>Publish directly to the live JOBORA candidate job board.</p>
+          <p>Publish roles with salary, skills, location, and detailed requirements straight to JOBORA.</p>
         </div>
         <button type="button" class="icon-btn" id="closeModalBtn" aria-label="Close modal">${icon('x', 18)}</button>
       </div>
       <div class="modal-body">
         <div class="form-grid">
           <div class="form-field full">
-            <label for="postTitle">Role Title</label>
+            <label for="postTitle">Role Title *</label>
             <input type="text" id="postTitle" class="text-input" placeholder="e.g. Staff Product Engineer" required />
           </div>
           <div class="form-field">
-            <label for="postCompany">Company</label>
+            <label for="postCompany">Company *</label>
             <select id="postCompany" class="select-input" style="width:100%;">
               ${state.companies.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}
             </select>
           </div>
           <div class="form-field">
-            <label for="postCategory">Category</label>
+            <label for="postCategory">Category *</label>
             <select id="postCategory" class="select-input" style="width:100%;">
               ${CATEGORIES.filter((c) => c !== 'All').map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
             </select>
           </div>
+
           <div class="form-field">
-            <label for="postLocation">Location</label>
-            <input type="text" id="postLocation" class="text-input" placeholder="e.g. Bengaluru, IN or Remote" required />
+            <label for="postLocation">Location *</label>
+            <input type="text" id="postLocation" list="postLocationSuggestions" class="text-input" placeholder="e.g. Bengaluru, IN or Remote" required />
+            <datalist id="postLocationSuggestions">
+              ${uniqueLocations.map((loc) => `<option value="${esc(loc)}"></option>`).join('')}
+            </datalist>
           </div>
           <div class="form-field">
-            <label for="postWorkMode">Work Mode</label>
+            <label for="postWorkMode">Work Mode *</label>
             <select id="postWorkMode" class="select-input" style="width:100%;">
               <option value="Remote">Remote</option>
               <option value="Hybrid">Hybrid</option>
               <option value="On-site">On-site</option>
             </select>
           </div>
+
           <div class="form-field">
-            <label for="postExperience">Experience Level</label>
+            <label for="postExperience">Experience Level *</label>
             <select id="postExperience" class="select-input" style="width:100%;">
               <option value="Entry">Entry</option>
               <option value="Mid-Level" selected>Mid-Level</option>
@@ -3505,28 +3531,71 @@ function openPostJobModal() {
             </select>
           </div>
           <div class="form-field">
-            <label for="postType">Employment Type</label>
+            <label for="postType">Employment Type *</label>
             <select id="postType" class="select-input" style="width:100%;">
               <option value="Full-time">Full-time</option>
               <option value="Contract">Contract</option>
               <option value="Internship">Internship</option>
             </select>
           </div>
+
+          <!-- Salary Range with Live Preview -->
           <div class="form-field">
-            <label for="postSalMin">Min Salary ($k)</label>
+            <label for="postSalMin">Min Salary ($k / yr) *</label>
             <input type="number" id="postSalMin" class="text-input" value="95" min="10" max="500" required />
           </div>
           <div class="form-field">
-            <label for="postSalMax">Max Salary ($k)</label>
+            <label for="postSalMax">Max Salary ($k / yr) *</label>
             <input type="number" id="postSalMax" class="text-input" value="135" min="15" max="600" required />
           </div>
           <div class="form-field full">
-            <label for="postSkills">Skills (comma-separated)</label>
-            <input type="text" id="postSkills" class="text-input" placeholder="React, TypeScript, Node.js, AWS" required />
+            <div class="post-live-preview">
+              <span>Salary preview:</span>
+              <span class="pill salary" id="postSalaryPreview">${icon('dollar', 12)} $95k – $135k / year</span>
+            </div>
           </div>
+
+          <!-- Skills with Live Chip Preview -->
           <div class="form-field full">
-            <label for="postSummary">Role Summary</label>
-            <textarea id="postSummary" class="textarea-input" placeholder="Briefly describe what this role builds and why it matters..." required></textarea>
+            <label for="postSkills">Required Skills (comma-separated) *</label>
+            <input type="text" id="postSkills" class="text-input" placeholder="React, TypeScript, Node.js, AWS" required />
+            <div class="job-skills post-skills-preview" id="postSkillsPreview">
+              <span style="font-size:12px;color:#94A3B8;">Skill chips will appear here as you type…</span>
+            </div>
+          </div>
+
+          <div class="form-field full">
+            <label for="postSummary">Role Summary *</label>
+            <textarea id="postSummary" class="textarea-input" style="min-height:76px;" placeholder="Briefly describe what this role builds and why it matters..." required></textarea>
+          </div>
+
+          <!-- Detailed Requirements & Responsibilities -->
+          <div class="form-field full">
+            <label for="postRequirements">Requirements &amp; Qualifications (one per line) *</label>
+            <textarea id="postRequirements" class="textarea-input" style="min-height:92px;" placeholder="3+ years experience building production web apps&#10;Strong proficiency in TypeScript & REST APIs&#10;Clear communication and teamwork skills" required></textarea>
+          </div>
+
+          <div class="form-field full">
+            <label for="postResponsibilities">Key Responsibilities (one per line, optional)</label>
+            <textarea id="postResponsibilities" class="textarea-input" style="min-height:80px;" placeholder="Design scalable frontend and API features&#10;Partner with product designers on user flows"></textarea>
+          </div>
+
+          <div class="form-field full">
+            <label for="postBenefits">Benefits &amp; Perks (comma-separated, optional)</label>
+            <input type="text" id="postBenefits" class="text-input" placeholder="Flexible Hybrid Policy, Health Cover, Learning Stipend, Bonus" />
+          </div>
+
+          <div class="form-field full">
+            <div class="post-toggle-pair">
+              <label class="checkbox-label">
+                <input type="checkbox" id="postFeatured" checked />
+                <span>Mark as <strong>Featured Role</strong></span>
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="postUrgent" />
+                <span>Mark as <strong>Actively Hiring / Urgent</strong></span>
+              </label>
+            </div>
           </div>
         </div>
       </div>
@@ -3537,18 +3606,37 @@ function openPostJobModal() {
     </form>
   `);
 
+  document.getElementById('appModal')?.classList.add('modal-wide');
   document.getElementById('closeModalBtn')?.addEventListener('click', closeModal);
   document.getElementById('cancelModalBtn')?.addEventListener('click', closeModal);
 
+  const updateSalaryPreview = () => {
+    const min = Number(document.getElementById('postSalMin').value) || 0;
+    const rawMax = Number(document.getElementById('postSalMax').value) || 0;
+    const max = Math.max(min, rawMax);
+    const el = document.getElementById('postSalaryPreview');
+    if (el) el.innerHTML = `${icon('dollar', 12)} $${min}k – $${max}k / year`;
+  };
+  document.getElementById('postSalMin')?.addEventListener('input', updateSalaryPreview);
+  document.getElementById('postSalMax')?.addEventListener('input', updateSalaryPreview);
+
+  document.getElementById('postSkills')?.addEventListener('input', (e) => {
+    const skills = e.target.value.split(',').map((s) => s.trim()).filter(Boolean);
+    const host = document.getElementById('postSkillsPreview');
+    if (!host) return;
+    host.innerHTML = skills.length
+      ? skills.map((s) => `<span class="skill-chip matched">${esc(s)}</span>`).join('')
+      : '<span style="font-size:12px;color:#94A3B8;">Skill chips will appear here as you type…</span>';
+  });
+
   document.getElementById('postJobForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
-    const min = Number(document.getElementById('postSalMin').value);
-    const max = Math.max(min + 10, Number(document.getElementById('postSalMax').value));
-    const skills = document
-      .getElementById('postSkills')
-      .value.split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const min = Math.max(1, Number(document.getElementById('postSalMin').value));
+    const max = Math.max(min + 5, Number(document.getElementById('postSalMax').value));
+    const skills = document.getElementById('postSkills').value.split(',').map((s) => s.trim()).filter(Boolean);
+    const requirements = document.getElementById('postRequirements').value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const responsibilities = document.getElementById('postResponsibilities').value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const benefits = document.getElementById('postBenefits').value.split(',').map((b) => b.trim()).filter(Boolean);
 
     const newJob = {
       id: `job-${Date.now()}`,
@@ -3563,21 +3651,27 @@ function openPostJobModal() {
       salaryMax: max,
       salaryLabel: `$${min}k – $${max}k`,
       postedDaysAgo: 0,
-      featured: true,
-      urgent: false,
+      featured: document.getElementById('postFeatured').checked,
+      urgent: document.getElementById('postUrgent').checked,
       applicantsCount: 0,
       skills: skills.length ? skills : ['Communication', 'Problem Solving'],
       summary: document.getElementById('postSummary').value.trim(),
-      responsibilities: [
-        'Own high-impact initiatives from concept through production launch.',
-        'Collaborate closely with cross-functional product, design, and engineering partners.',
-        'Champion quality, reliability, and clear technical communication.',
-      ],
-      requirements: [
-        'Proven track record delivering results in a fast-moving environment.',
-        'Strong collaboration skills and user-focused mindset.',
-      ],
-      benefits: ['Flexible Work Options', 'Health & Wellness Cover', 'Learning Stipend', 'Performance Bonus'],
+      responsibilities: responsibilities.length
+        ? responsibilities
+        : [
+            'Own high-impact initiatives from concept through production launch.',
+            'Collaborate closely with cross-functional product, design, and engineering partners.',
+            'Champion quality, reliability, and clear communication.',
+          ],
+      requirements: requirements.length
+        ? requirements
+        : [
+            'Proven track record delivering results in a fast-moving environment.',
+            'Strong collaboration skills and user-focused mindset.',
+          ],
+      benefits: benefits.length
+        ? benefits
+        : ['Flexible Work Options', 'Health & Wellness Cover', 'Learning Stipend', 'Performance Bonus'],
     };
 
     state.jobs.unshift(newJob);
