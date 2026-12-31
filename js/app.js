@@ -8602,6 +8602,22 @@ document.getElementById('replaySplashBtn')?.addEventListener('click', () => {
   playSplashScreen();
 });
 
+// Floating scroll-to-top button
+const scrollTopBtn = document.getElementById('scrollTopBtn');
+if (scrollTopBtn) {
+  window.addEventListener(
+    'scroll',
+    () => {
+      if (window.scrollY > 420) scrollTopBtn.classList.remove('hidden');
+      else scrollTopBtn.classList.add('hidden');
+    },
+    { passive: true }
+  );
+  scrollTopBtn.addEventListener('click', () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+}
+
 // Boot & initialize IndexedDB database sync
 openDatabase().then(() => {
   api.syncDatabase().catch(() => {});

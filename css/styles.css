@@ -7854,3 +7854,33 @@ html, body {
   font-weight: 600;
   color: #1d4ed8;
 }
+
+/* Floating scroll-to-top button */
+.scroll-top-btn {
+  position: fixed;
+  right: 22px;
+  bottom: 24px;
+  z-index: 45;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  border: 1px solid rgba(29, 78, 216, 0.25);
+  background: #ffffff;
+  color: #1d4ed8;
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14);
+  transition: transform 0.18s ease, background 0.18s ease, color 0.18s ease;
+}
+.scroll-top-btn:hover {
+  background: #1d4ed8;
+  color: #ffffff;
+  transform: translateY(-2px);
+}
+@media (max-width: 768px) {
+  .scroll-top-btn {
+    bottom: 84px;
+    right: 16px;
+  }
+}
