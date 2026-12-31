@@ -12,6 +12,48 @@
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
+  <!-- Premium Animated Splash Screen -->
+  <div id="splashScreen" class="splash" role="dialog" aria-modal="true" aria-label="Welcome to JOBORA">
+    <div class="splash-bg-grid" aria-hidden="true"></div>
+    <div class="splash-orb splash-orb-1" aria-hidden="true"></div>
+    <div class="splash-orb splash-orb-2" aria-hidden="true"></div>
+    <div class="splash-orb splash-orb-3" aria-hidden="true"></div>
+
+    <button type="button" class="splash-skip" id="splashSkipBtn" aria-label="Skip intro animation">Skip intro</button>
+
+    <div class="splash-content">
+      <div class="splash-emblem-wrap" aria-hidden="true">
+        <span class="splash-ring splash-ring-outer"></span>
+        <span class="splash-ring splash-ring-inner"></span>
+        <span class="splash-orbit"><span class="splash-orbit-dot"></span></span>
+        <div class="splash-logo-frame">
+          <div class="splash-logo-mark" id="splashLogo"></div>
+          <span class="splash-sheen"></span>
+        </div>
+      </div>
+
+      <div class="splash-wordmark-wrap">
+        <span class="splash-pill">Talent Cloud</span>
+        <h1 class="splash-wordmark">JOBORA</h1>
+      </div>
+
+      <p class="splash-tagline">Where Ambition Meets Opportunity</p>
+      <p class="splash-subtagline">Connecting top talent with extraordinary teams worldwide</p>
+
+      <div class="splash-loader" aria-hidden="true">
+        <div class="splash-track">
+          <div class="splash-bar" id="splashBar"></div>
+        </div>
+        <span class="splash-status" id="splashStatus">Preparing curated roles…</span>
+      </div>
+    </div>
+
+    <div class="splash-footer-note" aria-hidden="true">
+      <span class="splash-live-dot"></span>
+      <span>Verified Global Recruitment Platform</span>
+    </div>
+  </div>
+
   <div id="app" class="app-shell">
     <!-- Top Navigation -->
     <header class="topbar" role="banner">
@@ -68,6 +110,8 @@
           <button type="button" data-switch-mode="recruiter">For Employers</button>
         </div>
         <div class="footer-meta">
+          <button type="button" class="link-btn" id="replaySplashBtn">Replay intro</button>
+          <span class="dot-sep">&bull;</span>
           <span>&copy; 2026 JOBORA Inc.</span>
           <span class="dot-sep">&bull;</span>
           <span>Privacy &amp; Terms</span>

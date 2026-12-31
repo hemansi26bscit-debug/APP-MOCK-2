@@ -1834,7 +1834,10 @@ document.getElementById('modalOverlay')?.addEventListener('click', closeModal);
 // Keyboard accessibility
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (!document.getElementById('appModal')?.classList.contains('hidden')) {
+    const splashEl = document.getElementById('splashScreen');
+    if (splashEl && !splashEl.classList.contains('is-hidden') && !splashEl.classList.contains('is-leaving')) {
+      dismissSplash();
+    } else if (!document.getElementById('appModal')?.classList.contains('hidden')) {
       closeModal();
     } else if (ui.drawerJobId) {
       closeDrawer();
@@ -1852,5 +1855,95 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+// ============================================================================
+// Splash Screen Controller
+// ============================================================================
+
+let splashTimers = [];
+
+function clearSplashTimers() {
+  splashTimers.forEach((id) => clearTimeout(id));
+  splashTimers = [];
+}
+
+function dismissSplash() {
+  const splash = document.getElementById('splashScreen');
+  if (!splash || splash.classList.contains('is-leaving') || splash.classList.contains('is-hidden')) return;
+
+  clearSplashTimers();
+  const bar = document.getElementById('splashBar');
+  if (bar) bar.style.width = '100%';
+
+  splash.classList.add('is-leaving');
+  document.body.classList.remove('no-scroll');
+
+  const hideTimer = setTimeout(() => {
+    splash.classList.add('is-hidden');
+  }, 660);
+  splashTimers.push(hideTimer);
+}
+
+function playSplashScreen() {
+  const splash = document.getElementById('splashScreen');
+  if (!splash) return;
+
+  clearSplashTimers();
+
+  // Reset animations cleanly for replay
+  splash.classList.remove('is-hidden', 'is-leaving');
+  document.body.classList.add('no-scroll');
+
+  // Trigger CSS entrance animation restart on replay
+  const content = splash.querySelector('.splash-content');
+  if (content) {
+    const clone = content.cloneNode(true);
+    content.replaceWith(clone);
+  }
+
+  const freshLogo = document.getElementById('splashLogo');
+  const freshBar = document.getElementById('splashBar');
+  const freshStatus = document.getElementById('splashStatus');
+  if (freshLogo) freshLogo.innerHTML = brandLogoSvg(62);
+  if (freshBar) freshBar.style.width = '0%';
+  if (freshStatus) freshStatus.textContent = 'Preparing curated roles…';
+
+  const updateStep = (pct, text, delay) => {
+    splashTimers.push(
+      setTimeout(() => {
+        const b = document.getElementById('splashBar');
+        const s = document.getElementById('splashStatus');
+        if (b) b.style.width = `${pct}%`;
+        if (s && text) {
+          s.style.opacity = '0';
+          const swapTimer = setTimeout(() => {
+            s.textContent = text;
+            s.style.opacity = '1';
+          }, 140);
+          splashTimers.push(swapTimer);
+        }
+      }, delay)
+    );
+  };
+
+  const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (prefersReduced) {
+    updateStep(100, 'Welcome to JOBORA', 150);
+    splashTimers.push(setTimeout(dismissSplash, 900));
+    return;
+  }
+
+  updateStep(38, 'Preparing curated roles…', 220);
+  updateStep(74, 'Matching your profile skills…', 1050);
+  updateStep(100, 'Welcome to JOBORA', 1850);
+  splashTimers.push(setTimeout(dismissSplash, 2600));
+}
+
+document.getElementById('splashSkipBtn')?.addEventListener('click', dismissSplash);
+document.getElementById('replaySplashBtn')?.addEventListener('click', () => {
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  playSplashScreen();
+});
+
 // Boot
 renderMain();
+playSplashScreen();
