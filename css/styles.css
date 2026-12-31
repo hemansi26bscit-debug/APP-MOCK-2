@@ -6922,3 +6922,226 @@ kbd {
     display: none;
   }
 }
+
+/* ==========================================================================
+   Enhanced Notification Center & Categorized Alerts
+   ========================================================================== */
+
+.notif-dot.notif-count-pill {
+  top: -3px;
+  right: -4px;
+  width: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--blue-600);
+  color: var(--white);
+  font-size: 10px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--white);
+}
+
+.popover-footer {
+  padding: 10px 14px;
+  text-align: center;
+  border-top: 1px solid var(--slate-100);
+  background: var(--slate-50);
+}
+
+.notif-row-btn {
+  width: 100%;
+  text-align: left;
+  transition: background 0.16s ease;
+}
+
+.notif-row-btn:hover {
+  background: var(--slate-50);
+}
+
+.notif-row-btn.unread:hover {
+  background: var(--ice-100);
+}
+
+.notif-cat-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.notif-cat-icon.lg {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+}
+
+.notif-cat-icon.blue { background: var(--ice-50); color: var(--blue-600); }
+.notif-cat-icon.sky { background: #E0F2FE; color: #0284C7; }
+.notif-cat-icon.indigo { background: var(--indigo-50); color: var(--indigo-600); }
+.notif-cat-icon.emerald { background: var(--emerald-50); color: var(--emerald-600); }
+
+.notif-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.notif-title-line {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--navy-900);
+  line-height: 1.35;
+}
+
+.notif-body-line {
+  font-size: 12px;
+  color: var(--slate-500);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notif-unread-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--blue-600);
+  margin-top: 6px;
+  flex-shrink: 0;
+}
+
+/* Full Notification Center Layout */
+.notif-page-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  gap: 22px;
+  align-items: start;
+}
+
+.notif-feed-card {
+  background: var(--white);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.notif-feed-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--slate-100);
+  transition: background 0.16s ease;
+}
+
+.notif-feed-item:last-child {
+  border-bottom: none;
+}
+
+.notif-feed-item.unread {
+  background: rgba(240, 246, 255, 0.72);
+  border-left: 3.5px solid var(--blue-600);
+}
+
+.notif-feed-main {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  text-align: left;
+  min-width: 0;
+}
+
+.notif-feed-title {
+  font-size: 14.5px;
+  color: var(--navy-900);
+}
+
+.notif-feed-body {
+  font-size: 13px;
+  color: var(--slate-600);
+  margin-top: 3px;
+  line-height: 1.45;
+}
+
+.notif-feed-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.notif-prefs-card {
+  position: sticky;
+  top: calc(var(--topbar-height) + 20px);
+  background: var(--white);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  padding: 22px;
+  box-shadow: var(--shadow-sm);
+}
+
+.notif-prefs-card h3 {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--navy-950);
+  margin-bottom: 4px;
+}
+
+.notif-prefs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.notif-pref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.notif-pref-row strong {
+  display: block;
+  font-size: 13.5px;
+  color: var(--navy-900);
+}
+
+.notif-pref-row span {
+  display: block;
+  font-size: 12px;
+  color: var(--slate-500);
+  line-height: 1.35;
+}
+
+@media (max-width: 960px) {
+  .notif-page-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .notif-prefs-card {
+    position: static;
+  }
+}
+
+@media (max-width: 600px) {
+  .notif-feed-item {
+    flex-direction: column;
+  }
+
+  .notif-feed-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}

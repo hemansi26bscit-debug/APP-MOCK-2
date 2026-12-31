@@ -63,6 +63,12 @@ function loadState() {
     interviews: structuredClone(INITIAL_INTERVIEWS),
     conversations: structuredClone(INITIAL_CONVERSATIONS),
     notifications: structuredClone(INITIAL_NOTIFICATIONS),
+    notifPrefs: {
+      job: true,
+      application: true,
+      interview: true,
+      status: true,
+    },
     profile: structuredClone(DEFAULT_PROFILE),
   };
 
@@ -117,6 +123,29 @@ function loadState() {
         })
       : defaults.recruiterApplicants;
 
+    const normalizeNotif = (n) => {
+      const cat = n.category || (n.type === 'posted' || n.type === 'match' ? 'job' : n.type === 'applied' ? 'application' : n.type === 'interview' ? 'interview' : n.type === 'status' ? 'status' : 'job');
+      return {
+        ...n,
+        category: cat,
+        body: n.body || '',
+        targetView: n.targetView || (cat === 'job' ? 'discover' : 'applications'),
+      };
+    };
+
+    const mergedNotifs = Array.isArray(saved.notifications)
+      ? saved.notifications.map(normalizeNotif)
+      : defaults.notifications;
+    if (Array.isArray(saved.notifications)) {
+      const cats = new Set(mergedNotifs.map((n) => n.category));
+      if (!cats.has('job') || !cats.has('application') || !cats.has('interview') || !cats.has('status')) {
+        const ids = new Set(mergedNotifs.map((n) => n.id));
+        INITIAL_NOTIFICATIONS.forEach((seed) => {
+          if (!ids.has(seed.id)) mergedNotifs.push(structuredClone(seed));
+        });
+      }
+    }
+
     return {
       ...defaults,
       ...saved,
@@ -125,6 +154,8 @@ function loadState() {
       recruiterApplicants: migratedRecApplicants,
       interviews: Array.isArray(saved.interviews) ? saved.interviews : defaults.interviews,
       conversations: Array.isArray(saved.conversations) ? saved.conversations : defaults.conversations,
+      notifications: mergedNotifs,
+      notifPrefs: { ...defaults.notifPrefs, ...(saved.notifPrefs || {}) },
       profile: {
         ...defaults.profile,
         ...(saved.profile || {}),
@@ -184,6 +215,8 @@ const ui = {
   msgSearch: '',
   msgFilter: 'all',
   typingConvId: null,
+  // Notification center state
+  notifFilter: 'all',
 };
 
 function persist() {
@@ -203,6 +236,7 @@ function persist() {
       interviews: state.interviews,
       conversations: state.conversations,
       notifications: state.notifications,
+      notifPrefs: state.notifPrefs,
       profile: state.profile,
     }));
   } catch {
@@ -305,15 +339,45 @@ function showToast(message, type = 'success') {
   }, 3000);
 }
 
-function addNotification(title, type = 'info') {
+function normalizeNotifCategory(type = 'job') {
+  if (type === 'job' || type === 'posted' || type === 'match') return 'job';
+  if (type === 'application' || type === 'applied') return 'application';
+  if (type === 'interview') return 'interview';
+  if (type === 'status' || type === 'info') return 'status';
+  return 'job';
+}
+
+function getNotifMeta(category) {
+  switch (category) {
+    case 'application':
+      return { label: 'Application', icon: 'send', cls: 'sky' };
+    case 'interview':
+      return { label: 'Interview', icon: 'calendar', cls: 'indigo' };
+    case 'status':
+      return { label: 'Status Update', icon: 'checkCircle', cls: 'emerald' };
+    case 'job':
+    default:
+      return { label: 'New Job', icon: 'briefcase', cls: 'blue' };
+  }
+}
+
+function addNotification(title, type = 'job', meta = {}) {
+  const category = normalizeNotifCategory(type);
+  const prefs = state.notifPrefs || { job: true, application: true, interview: true, status: true };
+  if (prefs[category] === false) return;
+
   state.notifications.unshift({
-    id: `n-${Date.now()}`,
+    id: `n-${Date.now()}-${Math.floor(Math.random() * 100)}`,
+    category,
+    type: category,
     title,
+    body: meta.body || '',
     time: 'Just now',
     unread: true,
-    type,
+    targetView: meta.targetView || (category === 'job' ? 'discover' : 'applications'),
+    jobId: meta.jobId || null,
   });
-  state.notifications = state.notifications.slice(0, 12);
+  state.notifications = state.notifications.slice(0, 30);
   renderNotifications();
   persist();
 }
@@ -411,27 +475,164 @@ function renderShell() {
 function renderNotifications() {
   const unreadCount = state.notifications.filter((n) => n.unread).length;
   const dot = document.getElementById('notifDot');
-  if (dot) dot.classList.toggle('hidden', unreadCount === 0);
+  if (dot) {
+    dot.classList.toggle('hidden', unreadCount === 0);
+    dot.textContent = unreadCount > 9 ? '9+' : String(unreadCount);
+    dot.classList.toggle('notif-count-pill', unreadCount > 0);
+  }
 
   const list = document.getElementById('notifList');
   if (!list) return;
   if (state.notifications.length === 0) {
-    list.innerHTML = '<div style="padding:20px;text-align:center;color:#64748B;font-size:13.5px;">You’re all caught up!</div>';
+    list.innerHTML = '<div style="padding:24px;text-align:center;color:#64748B;font-size:13.5px;">You’re all caught up!</div>';
     return;
   }
   list.innerHTML = state.notifications
-    .map(
-      (n) => `
-        <div class="notif-item ${n.unread ? 'unread' : ''}">
-          <span class="notif-bullet"></span>
-          <div>
-            <div>${esc(n.title)}</div>
-            <span class="notif-time">${esc(n.time)}</span>
-          </div>
-        </div>
-      `
-    )
+    .slice(0, 6)
+    .map((n) => {
+      const cat = normalizeNotifCategory(n.category || n.type);
+      const m = getNotifMeta(cat);
+      return `
+        <button type="button" class="notif-item notif-row-btn ${n.unread ? 'unread' : ''}" data-open-notif="${esc(n.id)}">
+          <span class="notif-cat-icon ${m.cls}">${icon(m.icon, 15)}</span>
+          <span class="notif-copy">
+            <span class="notif-title-line">${esc(n.title)}</span>
+            ${n.body ? `<span class="notif-body-line">${esc(n.body)}</span>` : ''}
+            <span class="notif-time">${esc(m.label)} &bull; ${esc(n.time)}</span>
+          </span>
+          ${n.unread ? `<span class="notif-unread-dot" aria-label="Unread"></span>` : ''}
+        </button>
+      `;
+    })
     .join('');
+}
+
+function renderNotificationsView() {
+  const all = state.notifications || [];
+  const prefs = state.notifPrefs || { job: true, application: true, interview: true, status: true };
+  const unreadCount = all.filter((n) => n.unread).length;
+  const countCat = (c) => all.filter((n) => normalizeNotifCategory(n.category || n.type) === c).length;
+
+  const tabs = [
+    { id: 'all', label: 'All', count: all.length },
+    { id: 'unread', label: 'Unread', count: unreadCount },
+    { id: 'job', label: 'New Jobs', count: countCat('job') },
+    { id: 'application', label: 'Applications', count: countCat('application') },
+    { id: 'interview', label: 'Interviews', count: countCat('interview') },
+    { id: 'status', label: 'Status Updates', count: countCat('status') },
+  ];
+
+  const filtered = all.filter((n) => {
+    const cat = normalizeNotifCategory(n.category || n.type);
+    if (ui.notifFilter === 'unread') return n.unread;
+    if (ui.notifFilter !== 'all') return cat === ui.notifFilter;
+    return true;
+  });
+
+  const prefItems = [
+    { key: 'job', label: 'New Job Alerts', desc: 'Get notified when matching jobs are posted.' },
+    { key: 'application', label: 'Applications', desc: 'Confirmations when you apply or receive applicants.' },
+    { key: 'interview', label: 'Interview Reminders', desc: 'Alerts when interviews are scheduled or updated.' },
+    { key: 'status', label: 'Status Updates', desc: 'Instant updates for Shortlisted, Selected, or Rejected.' },
+  ];
+
+  return `
+    <div class="page-header">
+      <div class="container page-header-inner">
+        <div>
+          <div class="page-eyebrow">${icon('bell', 12)} Activity Center</div>
+          <h1>Notifications</h1>
+          <p>Stay on top of new jobs, applications, upcoming interviews, and hiring status updates.</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${all.some((n) => !n.unread) ? `<button type="button" class="btn btn-sm btn-outline" id="clearReadNotifsBtn">Clear Read</button>` : ''}
+          ${unreadCount > 0 ? `<button type="button" class="btn btn-sm btn-primary" id="pageMarkAllReadBtn">${icon('checkDouble', 14)} Mark All Read</button>` : ''}
+        </div>
+      </div>
+    </div>
+
+    <section class="container notif-page-layout">
+      <div>
+        <div class="tabs-bar">
+          ${tabs
+            .map(
+              (t) => `
+                <button type="button" class="tab-btn ${ui.notifFilter === t.id ? 'active' : ''}" data-notif-filter="${esc(t.id)}">
+                  <span>${esc(t.label)}</span>
+                  <span class="tab-count">${t.count}</span>
+                </button>
+              `
+            )
+            .join('')}
+        </div>
+
+        <div class="notif-feed-card">
+          ${
+            filtered.length > 0
+              ? filtered
+                  .map((n) => {
+                    const cat = normalizeNotifCategory(n.category || n.type);
+                    const m = getNotifMeta(cat);
+                    return `
+                      <article class="notif-feed-item ${n.unread ? 'unread' : ''}">
+                        <button type="button" class="notif-feed-main" data-open-notif="${esc(n.id)}">
+                          <span class="notif-cat-icon lg ${m.cls}">${icon(m.icon, 18)}</span>
+                          <div class="notif-copy">
+                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                              <strong class="notif-feed-title">${esc(n.title)}</strong>
+                              <span class="pill ${m.cls}" style="font-size:10.5px;padding:2px 8px;">${esc(m.label)}</span>
+                            </div>
+                            ${n.body ? `<p class="notif-feed-body">${esc(n.body)}</p>` : ''}
+                            <span class="notif-time">${esc(n.time)}</span>
+                          </div>
+                        </button>
+                        <div class="notif-feed-actions">
+                          <button type="button" class="btn btn-sm btn-outline" data-toggle-notif-read="${esc(n.id)}" title="${n.unread ? 'Mark read' : 'Mark unread'}">
+                            ${n.unread ? 'Mark read' : 'Unread'}
+                          </button>
+                          <button type="button" class="btn btn-sm btn-danger-ghost" data-delete-notif="${esc(n.id)}" aria-label="Delete notification">
+                            ${icon('trash', 14)}
+                          </button>
+                        </div>
+                      </article>
+                    `;
+                  })
+                  .join('')
+              : `
+                <div class="empty-state" style="border:none;">
+                  <div class="empty-icon">${icon('bell', 26)}</div>
+                  <h3>No notifications here</h3>
+                  <p>You’re all caught up on ${esc(ui.notifFilter === 'all' ? 'everything' : ui.notifFilter)} alerts.</p>
+                </div>
+              `
+          }
+        </div>
+      </div>
+
+      <aside class="notif-prefs-card">
+        <h3>Alert Preferences</h3>
+        <p class="cand-sub" style="margin-bottom:16px;">Choose which updates trigger live notifications.</p>
+        <div class="notif-prefs-list">
+          ${prefItems
+            .map(
+              (item) => `
+                <div class="notif-pref-row">
+                  <div>
+                    <strong>${esc(item.label)}</strong>
+                    <span>${esc(item.desc)}</span>
+                  </div>
+                  <label class="switch" aria-label="Toggle ${esc(item.label)}">
+                    <input type="checkbox" data-notif-pref="${esc(item.key)}" ${prefs[item.key] !== false ? 'checked' : ''} />
+                    <span class="switch-slider"></span>
+                  </label>
+                </div>
+              `
+            )
+            .join('')}
+        </div>
+      </aside>
+    </section>
+  `;
 }
 
 // ============================================================================
@@ -1770,7 +1971,11 @@ function syncApplicantToCandidate(cand, extra = {}) {
     if (extra.note) {
       linkedApp.note = extra.note;
     }
-    addNotification(`Application updated to ${cand.status} for ${cand.role}`, 'info');
+    addNotification(`Application updated to ${cand.status} for ${cand.role}`, 'status', {
+      body: extra.note || `Your status moved to ${cand.status}.`,
+      targetView: 'applications',
+      jobId: cand.jobId,
+    });
   }
 }
 
@@ -4173,6 +4378,9 @@ function renderMain() {
   if (!main) return;
 
   switch (state.view) {
+    case 'notifications':
+      main.innerHTML = renderNotificationsView();
+      break;
     case 'messages':
       main.innerHTML = renderMessagesView();
       setTimeout(scrollChatToBottom, 20);
@@ -4952,6 +5160,29 @@ function attachViewListeners() {
     renderMain();
   });
 
+  // Notification center listeners
+  document.getElementById('pageMarkAllReadBtn')?.addEventListener('click', () => {
+    state.notifications.forEach((n) => (n.unread = false));
+    persist();
+    renderMain();
+    showToast('All notifications marked read');
+  });
+  document.getElementById('clearReadNotifsBtn')?.addEventListener('click', () => {
+    state.notifications = state.notifications.filter((n) => n.unread);
+    persist();
+    renderMain();
+    showToast('Cleared read notifications');
+  });
+  document.querySelectorAll('[data-notif-pref]').forEach((chk) => {
+    chk.addEventListener('change', (e) => {
+      if (!state.notifPrefs) state.notifPrefs = { job: true, application: true, interview: true, status: true };
+      const key = e.target.dataset.notifPref;
+      state.notifPrefs[key] = e.target.checked;
+      persist();
+      showToast(`${e.target.checked ? 'Enabled' : 'Paused'} ${key} notifications`);
+    });
+  });
+
   // Messages view listeners
   const msgSearch = document.getElementById('msgSearchInput');
   if (msgSearch) {
@@ -5218,6 +5449,51 @@ document.addEventListener('click', (e) => {
     persist();
     renderMain();
     showToast('Application withdrawn');
+    return;
+  }
+
+  // Notification actions
+  const notifFilterEl = target.closest('[data-notif-filter]');
+  if (notifFilterEl) {
+    ui.notifFilter = notifFilterEl.dataset.notifFilter;
+    renderMain();
+    return;
+  }
+
+  const openNotifEl = target.closest('[data-open-notif]');
+  if (openNotifEl) {
+    const n = state.notifications.find((item) => item.id === openNotifEl.dataset.openNotif);
+    if (n) {
+      n.unread = false;
+      persist();
+      document.getElementById('notifPopover')?.classList.add('hidden');
+      if (n.targetView === 'job-detail' && n.jobId) {
+        openJobDetailPage(n.jobId);
+      } else {
+        navigate(n.targetView || 'applications');
+      }
+    }
+    return;
+  }
+
+  const toggleNotifReadEl = target.closest('[data-toggle-notif-read]');
+  if (toggleNotifReadEl) {
+    e.stopPropagation();
+    const n = state.notifications.find((item) => item.id === toggleNotifReadEl.dataset.toggleNotifRead);
+    if (n) {
+      n.unread = !n.unread;
+      persist();
+      renderMain();
+    }
+    return;
+  }
+
+  const delNotifEl = target.closest('[data-delete-notif]');
+  if (delNotifEl) {
+    e.stopPropagation();
+    state.notifications = state.notifications.filter((item) => item.id !== delNotifEl.dataset.deleteNotif);
+    persist();
+    renderMain();
     return;
   }
 
@@ -5595,6 +5871,11 @@ document.getElementById('markAllReadBtn')?.addEventListener('click', () => {
   persist();
   renderNotifications();
   showToast('All notifications marked read');
+});
+
+document.getElementById('viewAllNotifsBtn')?.addEventListener('click', () => {
+  document.getElementById('notifPopover')?.classList.add('hidden');
+  navigate('notifications');
 });
 
 document.getElementById('drawerOverlay')?.addEventListener('click', closeDrawer);
