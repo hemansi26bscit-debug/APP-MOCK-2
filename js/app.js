@@ -61,9 +61,21 @@ function loadState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaults;
     const saved = JSON.parse(raw);
+    const mergedJobs = Array.isArray(saved.jobs) ? saved.jobs.map((j) => (j.category === 'Finance' ? { ...j, category: 'Banking' } : j)) : defaults.jobs;
+    if (Array.isArray(saved.jobs)) {
+      const existingIds = new Set(mergedJobs.map((j) => j.id));
+      INITIAL_JOBS.forEach((seed) => {
+        if (!existingIds.has(seed.id)) mergedJobs.push(structuredClone(seed));
+        else if (seed.id === 'job-110') {
+          const match = mergedJobs.find((j) => j.id === 'job-110');
+          if (match && match.category === 'Engineering') match.category = 'IT';
+        }
+      });
+    }
     return {
       ...defaults,
       ...saved,
+      jobs: mergedJobs,
       profile: { ...defaults.profile, ...(saved.profile || {}) },
     };
   } catch {
@@ -91,6 +103,7 @@ const ui = {
   advKeyword: '',
   advCompany: '',
   advLocation: '',
+  advCategory: 'All',
   advWorkMode: 'All',
   advExperience: 'All',
   advJobType: 'All',
@@ -612,6 +625,38 @@ function renderDiscoverView() {
           `
           : ''
       }
+
+      <!-- Explore by Category Visual Cards -->
+      <div class="cat-cards-section">
+        <div class="section-head-row" style="margin-bottom:14px;">
+          <div>
+            <div class="page-eyebrow">${icon('layers', 12)} Browse Industries</div>
+            <h2>Explore by Category</h2>
+          </div>
+          ${ui.category !== 'All' ? `<button type="button" class="link-btn" data-category="All">Show all categories</button>` : ''}
+        </div>
+        <div class="cat-cards-grid">
+          ${[
+            { id: 'IT', icon: 'cpu', desc: 'Cloud, Security & Systems' },
+            { id: 'Banking', icon: 'landmark', desc: 'Corporate, FinTech & Ops' },
+            { id: 'Marketing', icon: 'megaphone', desc: 'Growth, SEO & Brand' },
+            { id: 'Engineering', icon: 'code', desc: 'Frontend, Backend & Full-Stack' },
+            { id: 'Healthcare', icon: 'heartPulse', desc: 'Clinical, Informatics & Care' },
+          ]
+            .map((c) => {
+              const count = state.jobs.filter((j) => j.category === c.id).length;
+              return `
+                <button type="button" class="cat-feature-card ${ui.category === c.id ? 'active' : ''}" data-category="${esc(c.id)}">
+                  <span class="cat-feature-icon">${icon(c.icon, 20)}</span>
+                  <strong>${esc(c.id)}</strong>
+                  <span class="cat-feature-desc">${esc(c.desc)}</span>
+                  <span class="cat-feature-count">${count} ${count === 1 ? 'role' : 'roles'}</span>
+                </button>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
 
       <!-- Category Strip -->
       <div class="category-strip" role="tablist" aria-label="Job categories">
@@ -1269,6 +1314,7 @@ function getAdvancedSearchResults() {
 
   let list = state.jobs.filter((job) => {
     const company = getCompany(job.companyId);
+    if (ui.advCategory !== 'All' && job.category !== ui.advCategory) return false;
     if (ui.advWorkMode !== 'All' && job.workMode !== ui.advWorkMode) return false;
     if (ui.advExperience !== 'All' && job.experience !== ui.advExperience) return false;
     if (ui.advJobType !== 'All' && job.type !== ui.advJobType) return false;
@@ -1337,6 +1383,7 @@ function renderSearchView() {
   if (ui.advKeyword.trim()) activeChips.push({ key: 'advKeyword', label: `Keyword: ${ui.advKeyword.trim()}` });
   if (ui.advCompany.trim()) activeChips.push({ key: 'advCompany', label: `Company: ${ui.advCompany.trim()}` });
   if (ui.advLocation.trim()) activeChips.push({ key: 'advLocation', label: `Location: ${ui.advLocation.trim()}` });
+  if (ui.advCategory !== 'All') activeChips.push({ key: 'advCategory', label: `Category: ${ui.advCategory}` });
   if (ui.advWorkMode !== 'All') activeChips.push({ key: 'advWorkMode', label: ui.advWorkMode });
   if (ui.advExperience !== 'All') activeChips.push({ key: 'advExperience', label: ui.advExperience });
   if (ui.advJobType !== 'All') activeChips.push({ key: 'advJobType', label: ui.advJobType });
@@ -1411,6 +1458,13 @@ function renderSearchView() {
     <section class="container search-page-body">
       <!-- Compact Inline Filter Controls -->
       <div class="adv-filter-bar">
+        <div class="adv-filter-group">
+          <label for="advCategorySel">Category</label>
+          <select id="advCategorySel" class="select-input">
+            ${CATEGORIES.map((c) => `<option value="${esc(c)}" ${ui.advCategory === c ? 'selected' : ''}>${esc(c === 'All' ? 'All categories' : c)}</option>`).join('')}
+          </select>
+        </div>
+
         <div class="adv-filter-group">
           <label for="advWorkModeSel">Work Mode</label>
           <select id="advWorkModeSel" class="select-input">
@@ -2002,6 +2056,7 @@ function resetAdvancedSearch() {
   ui.advKeyword = '';
   ui.advCompany = '';
   ui.advLocation = '';
+  ui.advCategory = 'All';
   ui.advWorkMode = 'All';
   ui.advExperience = 'All';
   ui.advJobType = 'All';
@@ -2057,6 +2112,11 @@ function attachViewListeners() {
       renderMain();
     });
 
+    document.getElementById('advCategorySel')?.addEventListener('change', (e) => {
+      ui.advCategory = e.target.value;
+      ui.kbdIndex = -1;
+      renderMain();
+    });
     document.getElementById('advWorkModeSel')?.addEventListener('change', (e) => {
       ui.advWorkMode = e.target.value;
       ui.kbdIndex = -1;
@@ -2374,7 +2434,7 @@ document.addEventListener('click', (e) => {
   const clearAdvEl = target.closest('[data-clear-adv]');
   if (clearAdvEl) {
     const k = clearAdvEl.dataset.clearAdv;
-    if (k === 'advWorkMode' || k === 'advExperience' || k === 'advJobType') {
+    if (k === 'advCategory' || k === 'advWorkMode' || k === 'advExperience' || k === 'advJobType') {
       ui[k] = 'All';
     } else {
       ui[k] = '';
