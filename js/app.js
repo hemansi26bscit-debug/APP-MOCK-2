@@ -2224,7 +2224,7 @@ function renderCompaniesView() {
   const selectedMapCo =
     filtered.find((c) => c.id === ui.mapSelectedCoId) ||
     filtered[0] ||
-    state.companies[0];
+    null;
   if (selectedMapCo) ui.mapSelectedCoId = selectedMapCo.id;
 
   return `
@@ -2268,8 +2268,9 @@ function renderCompaniesView() {
       </div>
 
       ${
-        ui.compViewMode === 'map' && selectedMapCo
-          ? `
+        ui.compViewMode === 'map'
+          ? filtered.length > 0 && selectedMapCo
+            ? `
             <div class="co-map-explorer">
               <aside class="co-map-list">
                 ${filtered
@@ -2311,6 +2312,14 @@ function renderCompaniesView() {
                   </div>
                 </div>
               </div>
+            </div>
+          `
+            : `
+            <div class="empty-state">
+              <div class="empty-icon">${icon('mapPin', 26)}</div>
+              <h3>No company locations matched</h3>
+              <p>Try clearing your search keyword or switching to All industries to view HQ maps.</p>
+              <button type="button" class="btn btn-primary" id="resetCompFilterBtn">Show All Locations</button>
             </div>
           `
           : `
