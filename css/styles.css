@@ -7896,3 +7896,14 @@ html, body {
     scroll-behavior: auto !important;
   }
 }
+
+/* Keyboard focus-visible accessibility rings */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2.5px solid #2563eb;
+  outline-offset: 2px;
+}
