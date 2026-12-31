@@ -101,7 +101,16 @@ function loadState() {
     }
 
     const migratedRecApplicants = Array.isArray(saved.recruiterApplicants)
-      ? saved.recruiterApplicants.map((c) => ({ ...c, status: mapLegacyStatus(c.status) }))
+      ? saved.recruiterApplicants.map((c) => {
+          const seed = INITIAL_RECRUITER_APPLICANTS.find((s) => s.id === c.id);
+          return {
+            ...(seed || {}),
+            ...c,
+            status: mapLegacyStatus(c.status),
+            workHistory: Array.isArray(c.workHistory) ? c.workHistory : seed?.workHistory || [],
+            education: Array.isArray(c.education) ? c.education : seed?.education || [],
+          };
+        })
       : defaults.recruiterApplicants;
 
     return {
@@ -1476,59 +1485,279 @@ function syncApplicantToCandidate(cand, extra = {}) {
   }
 }
 
-function openApplicantModal(candId) {
+function resolveCandidateFullProfile(cand) {
+  const isCurrentUser =
+    cand.email && state.profile.email && cand.email.toLowerCase() === state.profile.email.toLowerCase();
+  const base = isCurrentUser ? state.profile : {};
+  return {
+    name: cand.name,
+    initials: cand.initials || getInitials(cand.name),
+    photoUrl: cand.photoUrl || (isCurrentUser ? state.profile.photoUrl : ''),
+    headline: cand.headline || base.headline || `${cand.role} Candidate`,
+    email: cand.email || base.email || '',
+    location: cand.location || base.location || '',
+    experience: cand.experience || base.experience || '',
+    expectedSalary: cand.expectedSalary || base.expectedSalary || 'Open to discussion',
+    bio: cand.bio || base.bio || `Experienced ${cand.role} candidate bringing strong execution across ${(cand.skills || []).slice(0, 3).join(', ')}.`,
+    skills: Array.isArray(cand.skills) && cand.skills.length ? cand.skills : base.skills || [],
+    workHistory: Array.isArray(cand.workHistory) && cand.workHistory.length ? cand.workHistory : base.workHistory || [],
+    education: Array.isArray(cand.education) && cand.education.length ? cand.education : base.education || [],
+    resumeName: cand.resumeName || (isCurrentUser ? state.profile.resumeName : `${cand.name.replace(/\s+/g, '_')}_Resume.pdf`),
+    resume: cand.resume || (isCurrentUser ? state.profile.resume : null),
+  };
+}
+
+function downloadCandidateResume(prof) {
+  const r = prof.resume;
+  if (r?.dataUrl) {
+    const a = document.createElement('a');
+    a.href = r.dataUrl;
+    a.download = r.name || prof.resumeName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast(`Downloading ${r.name || prof.resumeName}`);
+    return;
+  }
+  const html = buildResumeDocumentHtml(prof);
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const safeName = (prof.name || 'Candidate').replace(/[^a-z0-9]+/gi, '_');
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${safeName}_Resume.html`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  showToast(`Downloaded resume for ${prof.name}`);
+}
+
+function openApplicantModal(candId, initialTab = 'application') {
   const cand = state.recruiterApplicants.find((c) => c.id === candId);
   if (!cand) return;
+
+  const job = state.jobs.find((j) => j.id === cand.jobId) || null;
+  const company = job ? getCompany(job.companyId) : null;
+  const prof = resolveCandidateFullProfile(cand);
+  const r = prof.resume;
+  const isPdf = r?.dataUrl && (/\.pdf$/i.test(r.name || '') || r.type === 'application/pdf');
+  const isTxt = Boolean(r?.textContent);
+
+  const jobSkills = (job?.skills || []).map((s) => s.toLowerCase());
+  const candSkillsLower = (prof.skills || []).map((s) => s.toLowerCase());
+  const matchedJobSkills = (job?.skills || []).filter((s) =>
+    candSkillsLower.some((cs) => cs === s.toLowerCase() || cs.includes(s.toLowerCase()) || s.toLowerCase().includes(cs))
+  );
+  const missingJobSkills = (job?.skills || []).filter((s) => !matchedJobSkills.includes(s));
+
+  const resumePreviewHtml = isPdf
+    ? `<div class="resume-pdf-frame-wrap" style="height:50vh;"><iframe src="${r.dataUrl}" title="${esc(prof.name)} Resume PDF" class="resume-pdf-iframe"></iframe></div>`
+    : isTxt
+      ? `<pre class="resume-text-preview" style="max-height:50vh;">${esc(r.textContent)}</pre>`
+      : `
+        <div class="resume-sheet-preview">
+          <div class="rsp-header">
+            <div>
+              <h3>${esc(prof.name)}</h3>
+              <div class="rsp-headline">${esc(prof.headline)}</div>
+              <div class="rsp-contact">${esc(prof.location)} &bull; ${esc(prof.email)} &bull; ${esc(prof.experience)}</div>
+            </div>
+            ${prof.photoUrl ? `<img src="${esc(prof.photoUrl)}" alt="${esc(prof.name)}" class="rsp-photo" />` : `<div class="avatar-circle soft">${esc(prof.initials)}</div>`}
+          </div>
+          <div class="rsp-section"><h4>Summary</h4><p>${esc(prof.bio)}</p></div>
+          <div class="rsp-section"><h4>Skills</h4><div class="job-skills">${(prof.skills || []).map((s) => `<span class="skill-chip matched">${esc(s)}</span>`).join('')}</div></div>
+          <div class="rsp-section">
+            <h4>Work Experience</h4>
+            ${(prof.workHistory || []).map((e) => `<div class="rsp-entry"><div class="rsp-entry-top"><strong>${esc(e.role)}</strong><span>${esc(e.period)}</span></div><div class="rsp-entry-sub">${esc(e.company)}${e.location ? ` &bull; ${esc(e.location)}` : ''}</div>${e.summary ? `<p>${esc(e.summary)}</p>` : ''}</div>`).join('') || '<p style="font-size:13px;color:#64748B;">No work history listed.</p>'}
+          </div>
+          <div class="rsp-section">
+            <h4>Education</h4>
+            ${(prof.education || []).map((ed) => `<div class="rsp-entry edu"><div class="rsp-entry-top"><strong>${esc(ed.degree)}</strong><span>${esc(ed.period)}</span></div><div class="rsp-entry-sub">${esc(ed.school)}${ed.grade ? ` &bull; ${esc(ed.grade)}` : ''}</div></div>`).join('') || '<p style="font-size:13px;color:#64748B;">No education listed.</p>'}
+          </div>
+        </div>
+      `;
 
   openModal(`
     <div class="modal-header">
       <div class="cand-cell">
-        <span class="avatar-circle lg soft" style="width:52px;height:52px;font-size:17px;border:none;">${esc(cand.initials)}</span>
+        <span class="avatar-circle lg ${prof.photoUrl ? 'has-photo' : 'soft'}" style="width:54px;height:54px;font-size:18px;border:2px solid #E0EEFF;">
+          ${prof.photoUrl ? `<img src="${esc(prof.photoUrl)}" alt="${esc(prof.name)}" class="profile-photo-img" />` : esc(prof.initials)}
+        </span>
         <div>
-          <h2 id="modalTitle">${esc(cand.name)}</h2>
-          <p>${esc(cand.role)} &bull; ${esc(cand.location)} &bull; ${esc(cand.experience)}</p>
+          <h2 id="modalTitle">${esc(prof.name)}</h2>
+          <p>${esc(prof.headline)}</p>
         </div>
       </div>
       <button type="button" class="icon-btn" id="closeModalBtn" aria-label="Close modal">${icon('x', 18)}</button>
     </div>
+
+    <div class="cand-modal-tabs" role="tablist" aria-label="Candidate viewer tabs">
+      <button type="button" role="tab" class="cand-tab-btn ${initialTab === 'application' ? 'active' : ''}" data-cand-tab="application">
+        ${icon('briefcase', 15)} Application Details
+      </button>
+      <button type="button" role="tab" class="cand-tab-btn ${initialTab === 'profile' ? 'active' : ''}" data-cand-tab="profile">
+        ${icon('user', 15)} Full Profile
+      </button>
+      <button type="button" role="tab" class="cand-tab-btn ${initialTab === 'resume' ? 'active' : ''}" data-cand-tab="resume">
+        ${icon('fileText', 15)} Resume
+      </button>
+    </div>
+
     <div class="modal-body">
-      <div class="emp-cand-meta-bar">
-        <span class="match-badge ${cand.match >= 88 ? 'high' : ''}">${icon('sparkles', 12)} ${cand.match}% role match</span>
-        <span class="pill ${getStageBadgeClass(cand.status)}">${esc(cand.status)}</span>
-        <span style="font-size:12.5px;color:#64748B;">Applied ${esc(cand.appliedAgo)}</span>
-      </div>
-
-      <div class="drawer-section" style="margin-top:18px;margin-bottom:16px;">
-        <h3>Candidate Skills</h3>
-        <div class="job-skills">
-          ${(cand.skills || []).map((s) => `<span class="skill-chip matched">${esc(s)}</span>`).join('')}
+      <!-- TAB 1: Application Details & Hiring Decision -->
+      <div id="candTabApplication" class="${initialTab === 'application' ? '' : 'hidden'}">
+        <div class="emp-cand-meta-bar">
+          <span class="match-badge ${cand.match >= 88 ? 'high' : ''}">${icon('sparkles', 12)} ${cand.match}% role match</span>
+          <span class="pill ${getStageBadgeClass(cand.status)}">${icon(getStageBadgeIcon(cand.status), 12)} ${esc(cand.status)}</span>
+          <span style="font-size:12.5px;color:#64748B;">Applied ${esc(cand.appliedDate || cand.appliedAgo)}</span>
         </div>
-      </div>
 
-      <div class="drawer-section" style="margin-bottom:16px;">
-        <h3>Update Hiring Status</h3>
-        <div class="emp-stage-btn-grid">
-          ${RECRUITER_STAGES.map(
-            (st) => `
-              <button type="button" class="emp-stage-btn ${cand.status === st ? `active ${getStageBadgeClass(st)}` : ''}" data-modal-set-stage="${esc(st)}">
-                ${icon(getStageBadgeIcon(st), 14)}
-                <span>${esc(st)}</span>
-              </button>
+        <div class="cand-app-summary">
+          <div><span>Applied Position</span><strong>${esc(cand.role)}${company ? ` — ${esc(company.name)}` : ''}</strong></div>
+          <div><span>Location &amp; Exp.</span><strong>${esc(prof.location)} &bull; ${esc(prof.experience)}</strong></div>
+          <div><span>Expected Salary</span><strong>${esc(prof.expectedSalary)}</strong></div>
+          <div><span>Attached Resume</span><strong>${esc(prof.resumeName)}</strong></div>
+        </div>
+
+        ${
+          cand.coverNote
+            ? `
+              <div class="status-callout info" style="margin-top:0;margin-bottom:16px;">
+                <strong>${icon('mail', 14)} Candidate Cover Note</strong>
+                <span>${esc(cand.coverNote)}</span>
+              </div>
             `
-          ).join('')}
+            : ''
+        }
+
+        ${
+          jobSkills.length > 0
+            ? `
+              <div class="drawer-section" style="margin-bottom:16px;">
+                <h3>Job Skill Alignment (${matchedJobSkills.length}/${jobSkills.length} matched)</h3>
+                <div class="job-skills">
+                  ${matchedJobSkills.map((s) => `<span class="skill-chip matched">✓ ${esc(s)}</span>`).join('')}
+                  ${missingJobSkills.map((s) => `<span class="skill-chip">${esc(s)}</span>`).join('')}
+                </div>
+              </div>
+            `
+            : ''
+        }
+
+        <div class="drawer-section" style="margin-bottom:16px;">
+          <h3>Update Hiring Status</h3>
+          <div class="emp-stage-btn-grid">
+            ${RECRUITER_STAGES.map(
+              (st) => `
+                <button type="button" class="emp-stage-btn ${cand.status === st ? `active ${getStageBadgeClass(st)}` : ''}" data-modal-set-stage="${esc(st)}">
+                  ${icon(getStageBadgeIcon(st), 14)}
+                  <span>${esc(st)}</span>
+                </button>
+              `
+            ).join('')}
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-field full">
+            <label for="candInterviewInput">Interview Date / Time (Optional)</label>
+            <input type="text" id="candInterviewInput" class="text-input" value="${esc(cand.interviewSlot || '')}" placeholder="e.g. Jan 6, 2027 • 11:00 AM IST" />
+          </div>
+          <div class="form-field full">
+            <label for="candNoteInput">Recruiter Note / Feedback</label>
+            <textarea id="candNoteInput" class="textarea-input" style="min-height:74px;" placeholder="Add interview notes, strengths, or feedback...">${esc(cand.note || '')}</textarea>
+          </div>
         </div>
       </div>
 
-      <div class="form-field" style="margin-bottom:14px;">
-        <label for="candInterviewInput">Interview Date / Time (Optional)</label>
-        <input type="text" id="candInterviewInput" class="text-input" value="${esc(cand.interviewSlot || '')}" placeholder="e.g. Jan 6, 2027 • 11:00 AM IST" />
+      <!-- TAB 2: Full Candidate Profile -->
+      <div id="candTabProfile" class="${initialTab === 'profile' ? '' : 'hidden'}">
+        <div class="drawer-section">
+          <h3>Professional Summary</h3>
+          <p>${esc(prof.bio)}</p>
+        </div>
+
+        <div class="cand-app-summary" style="margin-bottom:18px;">
+          <div><span>Email</span><strong>${esc(prof.email)}</strong></div>
+          <div><span>Location</span><strong>${esc(prof.location)}</strong></div>
+          <div><span>Experience</span><strong>${esc(prof.experience)}</strong></div>
+          <div><span>Target Compensation</span><strong>${esc(prof.expectedSalary)}</strong></div>
+        </div>
+
+        <div class="drawer-section">
+          <h3>Core Skills (${(prof.skills || []).length})</h3>
+          <div class="job-skills">
+            ${(prof.skills || []).map((s) => `<span class="skill-chip matched">${esc(s)}</span>`).join('')}
+          </div>
+        </div>
+
+        <div class="drawer-section">
+          <h3>Work Experience</h3>
+          <div class="timeline-list">
+            ${
+              (prof.workHistory || []).length > 0
+                ? prof.workHistory
+                    .map(
+                      (e) => `
+                        <div class="timeline-item">
+                          <div class="timeline-copy">
+                            <strong>${esc(e.role)}</strong>
+                            <div class="timeline-sub"><span>${esc(e.company)}</span>${e.location ? `<span>&bull;</span><span style="color:#64748B;font-weight:500;">${esc(e.location)}</span>` : ''}</div>
+                            <span class="timeline-period">${icon('calendar', 12)} ${esc(e.period)}</span>
+                            ${e.summary ? `<p class="timeline-desc">${esc(e.summary)}</p>` : ''}
+                          </div>
+                        </div>
+                      `
+                    )
+                    .join('')
+                : `<p style="font-size:13.5px;color:#64748B;">No work experience listed.</p>`
+            }
+          </div>
+        </div>
+
+        <div class="drawer-section" style="margin-bottom:0;">
+          <h3>Education</h3>
+          <div class="timeline-list">
+            ${
+              (prof.education || []).length > 0
+                ? prof.education
+                    .map(
+                      (ed) => `
+                        <div class="timeline-item edu">
+                          <div class="timeline-copy">
+                            <strong>${esc(ed.degree)}</strong>
+                            <div class="timeline-sub"><span>${esc(ed.school)}</span>${ed.grade ? `<span class="pill blue" style="padding:2px 8px;font-size:11px;">${esc(ed.grade)}</span>` : ''}</div>
+                            <span class="timeline-period">${icon('calendar', 12)} ${esc(ed.period)}</span>
+                          </div>
+                        </div>
+                      `
+                    )
+                    .join('')
+                : `<p style="font-size:13.5px;color:#64748B;">No education entries listed.</p>`
+            }
+          </div>
+        </div>
       </div>
 
-      <div class="form-field">
-        <label for="candNoteInput">Recruiter Note / Feedback</label>
-        <textarea id="candNoteInput" class="textarea-input" style="min-height:76px;" placeholder="Add interview notes, strengths, or feedback...">${esc(cand.note || '')}</textarea>
+      <!-- TAB 3: Candidate Resume Preview & Download -->
+      <div id="candTabResume" class="${initialTab === 'resume' ? '' : 'hidden'}">
+        <div class="cand-resume-bar">
+          <div class="resume-box-info">
+            <span class="resume-icon">${icon('fileText', 19)}</span>
+            <div>
+              <strong style="font-size:14px;">${esc(prof.resumeName)}</strong>
+              <div style="font-size:12px;color:#64748B;">${r?.size ? `${esc(formatFileSize(r.size))} • Uploaded ${esc(r.uploadedAt || '')}` : 'Verified candidate resume sheet'}</div>
+            </div>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary" id="downloadCandResumeBtn">
+            ${icon('download', 14)} Download Resume
+          </button>
+        </div>
+        ${resumePreviewHtml}
       </div>
     </div>
+
     <div class="modal-footer">
       <button type="button" class="btn btn-outline" id="copyCandEmailBtn" style="margin-right:auto;">
         ${icon('mail', 15)} Copy Email
@@ -1538,12 +1767,26 @@ function openApplicantModal(candId) {
     </div>
   `);
 
+  document.getElementById('appModal')?.classList.add('modal-wide');
   let chosenStatus = cand.status;
+
   document.getElementById('closeModalBtn')?.addEventListener('click', closeModal);
   document.getElementById('cancelModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('downloadCandResumeBtn')?.addEventListener('click', () => downloadCandidateResume(prof));
   document.getElementById('copyCandEmailBtn')?.addEventListener('click', () => {
-    navigator.clipboard?.writeText(cand.email || '').catch(() => {});
-    showToast(`Copied ${cand.email}`);
+    navigator.clipboard?.writeText(prof.email || '').catch(() => {});
+    showToast(`Copied ${prof.email}`);
+  });
+
+  // Tab switching inside Candidate Viewer
+  document.querySelectorAll('[data-cand-tab]').forEach((tabBtn) => {
+    tabBtn.addEventListener('click', () => {
+      const targetTab = tabBtn.dataset.candTab;
+      document.querySelectorAll('[data-cand-tab]').forEach((b) => b.classList.toggle('active', b.dataset.candTab === targetTab));
+      document.getElementById('candTabApplication')?.classList.toggle('hidden', targetTab !== 'application');
+      document.getElementById('candTabProfile')?.classList.toggle('hidden', targetTab !== 'profile');
+      document.getElementById('candTabResume')?.classList.toggle('hidden', targetTab !== 'resume');
+    });
   });
 
   document.querySelectorAll('[data-modal-set-stage]').forEach((btn) => {
@@ -1558,8 +1801,10 @@ function openApplicantModal(candId) {
 
   document.getElementById('saveCandReviewBtn')?.addEventListener('click', () => {
     cand.status = chosenStatus;
-    cand.interviewSlot = document.getElementById('candInterviewInput').value.trim();
-    cand.note = document.getElementById('candNoteInput').value.trim();
+    const iv = document.getElementById('candInterviewInput');
+    const nt = document.getElementById('candNoteInput');
+    if (iv) cand.interviewSlot = iv.value.trim();
+    if (nt) cand.note = nt.value.trim();
     syncApplicantToCandidate(cand, { interviewSlot: cand.interviewSlot, note: cand.note });
     persist();
     closeModal();
@@ -1851,7 +2096,11 @@ function renderRecruiterView() {
                               </select>
                             </td>
                             <td>
-                              <button type="button" class="btn btn-sm btn-secondary" data-review-cand="${esc(cand.id)}">Review</button>
+                              <div style="display:flex;gap:5px;flex-wrap:nowrap;">
+                                <button type="button" class="btn btn-sm btn-secondary" data-review-cand="${esc(cand.id)}" data-open-tab="application">Details</button>
+                                <button type="button" class="btn btn-sm btn-outline" data-review-cand="${esc(cand.id)}" data-open-tab="profile">Profile</button>
+                                <button type="button" class="btn btn-sm btn-outline" data-review-cand="${esc(cand.id)}" data-open-tab="resume">Resume</button>
+                              </div>
                             </td>
                           </tr>
                         `
@@ -3447,19 +3696,29 @@ function openApplyModal(jobId) {
 
     job.applicantsCount += 1;
 
-    // Also reflect in Recruiter Studio pipeline
+    // Also reflect full profile, resume, and cover note in Recruiter Studio pipeline
     state.recruiterApplicants.unshift({
       id: `cand-${Date.now()}`,
       name: applicantName,
       initials: getInitials(applicantName),
+      headline: state.profile.headline,
+      photoUrl: state.profile.photoUrl || '',
       role: job.title,
       jobId: job.id,
       location: state.profile.location,
       experience: state.profile.experience,
+      expectedSalary: state.profile.expectedSalary,
       match: computeMatch(job),
       status: 'Applied',
       appliedAgo: 'Just now',
-      skills: state.profile.skills.slice(0, 3),
+      appliedDate: today,
+      skills: [...(state.profile.skills || [])],
+      bio: state.profile.bio,
+      workHistory: structuredClone(state.profile.workHistory || []),
+      education: structuredClone(state.profile.education || []),
+      resumeName: selectedResume,
+      resume: state.profile.resume || null,
+      coverNote: note || 'Application submitted via JOBORA One-Click Apply.',
       email: applicantEmail,
     });
 
@@ -4171,10 +4430,10 @@ document.addEventListener('click', (e) => {
     return;
   }
 
-  // Employer Dashboard: review applicant modal
+  // Employer Dashboard: review applicant modal (supports direct tab)
   const reviewCandEl = target.closest('[data-review-cand]');
   if (reviewCandEl) {
-    openApplicantModal(reviewCandEl.dataset.reviewCand);
+    openApplicantModal(reviewCandEl.dataset.reviewCand, reviewCandEl.dataset.openTab || 'application');
     return;
   }
 
