@@ -1,17 +1,25 @@
 // Crisp, consistent inline SVG icon helpers for JOBORA
 
 export const brandLogoSvg = (size = 34) => `
-  <svg width="${size}" height="${size}" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <svg width="${size}" height="${size}" viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <defs>
-      <linearGradient id="joboraGrad_${size}" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stop-color="#1E40AF"/>
-        <stop offset="55%" stop-color="#2563EB"/>
-        <stop offset="100%" stop-color="#0EA5E9"/>
+      <linearGradient id="joboraBg_${size}" x1="2" y1="2" x2="42" y2="42" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#0B256B"/>
+        <stop offset="52%" stop-color="#1D4ED8"/>
+        <stop offset="100%" stop-color="#06B6D4"/>
+      </linearGradient>
+      <linearGradient id="joboraSpark_${size}" x1="22" y1="7" x2="22" y2="18" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#FFFFFF"/>
+        <stop offset="100%" stop-color="#BAE6FD"/>
       </linearGradient>
     </defs>
-    <rect width="40" height="40" rx="11" fill="url(#joboraGrad_${size})"/>
-    <path d="M23.5 10.5V23.2C23.5 26.8 21.1 29.4 17.3 29.4C14.9 29.4 13.0 28.5 11.8 26.9L14.4 24.3C15.1 25.2 16.0 25.8 17.2 25.8C18.9 25.8 19.8 24.7 19.8 22.8V10.5H23.5Z" fill="#FFFFFF"/>
-    <circle cx="27.8" cy="13.2" r="2.7" fill="#BAE6FD"/>
+    <rect width="44" height="44" rx="12.5" fill="url(#joboraBg_${size})"/>
+    <rect x="1.1" y="1.1" width="41.8" height="41.8" rx="11.4" stroke="rgba(255,255,255,0.28)" stroke-width="1.2"/>
+    <!-- Ascending wings / stylized briefcase crown -->
+    <path d="M10 27.2L22 15.6L34 27.2L30.2 31.1L22 23.2L13.8 31.1L10 27.2Z" fill="#FFFFFF"/>
+    <path d="M15.4 31.9L22 25.5L28.6 31.9L25.4 35L22 31.7L18.6 35L15.4 31.9Z" fill="#BAE6FD" fill-opacity="0.92"/>
+    <!-- Apex career star diamond -->
+    <path d="M22 6.8L23.8 10.6L27.6 12.4L23.8 14.2L22 18L20.2 14.2L16.4 12.4L20.2 10.6L22 6.8Z" fill="url(#joboraSpark_${size})"/>
   </svg>
 `;
 
