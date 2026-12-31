@@ -282,7 +282,29 @@ await test('Every data-nav target maps to a valid view branch in renderMain()', 
   assert.ok(navTargets.length >= 4);
 });
 
-// 10. Git Hygiene Check
+// 12. PWA Manifest, Social Meta, A11y, UX Polish & Docs Check
+await test('Web manifest, logo SVG, OG meta, a11y/print CSS, UX controls, and docs exist', () => {
+  assert.ok(existsSync(path.join(ROOT, 'manifest.json')), 'Missing manifest.json');
+  const manifest = JSON.parse(readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+  assert.equal(manifest.short_name, 'JOBORA');
+  assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 1);
+  assert.ok(existsSync(path.join(ROOT, manifest.icons[0].src)), `Missing manifest icon ${manifest.icons[0].src}`);
+
+  for (const meta of ['name="theme-color"', 'property="og:title"', 'name="twitter:card"', 'id="openShortcutsBtn"', 'id="scrollTopBtn"']) {
+    assert.ok(html.includes(meta), `Missing HTML marker ${meta}`);
+  }
+  for (const cssRule of ['prefers-reduced-motion: reduce', ':focus-visible', '@media print', '.shortcut-row', '.scroll-top-btn', '.company-cover-map-btn']) {
+    assert.ok(css.includes(cssRule), `Missing CSS feature ${cssRule}`);
+  }
+  for (const token of ['formatCoords', 'compSortByDistance', 'cpMapZoomInBtn', 'cpMapZoomOutBtn', 'clearCompSearchBtn', 'data-jump-map', 'openShortcutsModal']) {
+    assert.ok(jsApp.includes(token), `Missing JS feature ${token}`);
+  }
+  for (const docFile of ['docs/API.md', 'CONTRIBUTING.md', 'CHANGELOG.md']) {
+    assert.ok(existsSync(path.join(ROOT, docFile)), `Missing doc file ${docFile}`);
+  }
+});
+
+// 13. Git Hygiene Check
 await test('Nested greatest/ folder is ignored by .gitignore', () => {
   const gi = readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
   assert.ok(gi.includes('greatest/'), '.gitignore must ignore greatest/');
