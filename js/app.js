@@ -8,6 +8,8 @@ import {
   CATEGORIES,
   WORK_MODES,
   EXPERIENCE_LEVELS,
+  JOB_TYPES,
+  SALARY_BANDS,
   APPLICATION_STAGES,
   RECRUITER_STAGES,
 } from './data.js';
@@ -92,6 +94,7 @@ const ui = {
   category: 'All',
   workMode: 'All',
   experience: 'All',
+  jobType: 'All',
   minSalary: 0,
   sort: 'relevant',
   companyFilter: null,
@@ -107,6 +110,7 @@ const ui = {
   advWorkMode: 'All',
   advExperience: 'All',
   advJobType: 'All',
+  advMinSalary: 0,
   advSort: 'relevant',
   kbdIndex: -1,
 };
@@ -168,6 +172,7 @@ function getFilteredJobs() {
     if (ui.category !== 'All' && job.category !== ui.category) return false;
     if (ui.workMode !== 'All' && job.workMode !== ui.workMode) return false;
     if (ui.experience !== 'All' && job.experience !== ui.experience) return false;
+    if (ui.jobType !== 'All' && job.type !== ui.jobType) return false;
     if (ui.minSalary > 0 && job.salaryMax < ui.minSalary) return false;
 
     if (q) {
@@ -508,6 +513,7 @@ function renderDiscoverView() {
     ui.category !== 'All' ||
     ui.workMode !== 'All' ||
     ui.experience !== 'All' ||
+    ui.jobType !== 'All' ||
     ui.minSalary > 0 ||
     Boolean(ui.companyFilter);
 
@@ -515,10 +521,21 @@ function renderDiscoverView() {
     .sort((a, b) => (computeMatch(b) + (b.featured ? 4 : 0)) - (computeMatch(a) + (a.featured ? 4 : 0)))
     .slice(0, 3);
 
+  const uniqueLocations = Array.from(new Set(['Remote', ...state.jobs.map((j) => j.location)])).sort();
   const countByWorkMode = (mode) =>
     state.jobs.filter((j) => mode === 'All' || j.workMode === mode).length;
   const countByExp = (exp) =>
     state.jobs.filter((j) => exp === 'All' || j.experience === exp).length;
+  const countByType = (t) =>
+    state.jobs.filter((j) => t === 'All' || j.type === t).length;
+
+  const dashActiveChips = [];
+  if (ui.location.trim()) dashActiveChips.push({ key: 'location', label: `Location: ${ui.location.trim()}` });
+  if (ui.category !== 'All') dashActiveChips.push({ key: 'category', label: `Category: ${ui.category}` });
+  if (ui.workMode !== 'All') dashActiveChips.push({ key: 'workMode', label: ui.workMode });
+  if (ui.experience !== 'All') dashActiveChips.push({ key: 'experience', label: ui.experience });
+  if (ui.jobType !== 'All') dashActiveChips.push({ key: 'jobType', label: ui.jobType });
+  if (ui.minSalary > 0) dashActiveChips.push({ key: 'minSalary', label: `Salary: $${ui.minSalary}k+` });
 
   return `
     <section class="dash-hero">
@@ -701,11 +718,19 @@ function renderDiscoverView() {
               : ''
           }
 
-          <!-- Filters Card -->
+          <!-- Filters Card (Salary, Location, Experience, Job Type, Work Mode) -->
           <aside class="filters-card ${ui.mobileFiltersOpen ? 'open' : ''}" id="filtersSidebar" aria-label="Filter jobs">
             <div class="filters-header">
-              <h2>${icon('sliders', 16)} Filters</h2>
+              <h2>${icon('sliders', 16)} Filters ${dashActiveChips.length > 0 ? `<span class="filter-active-badge">${dashActiveChips.length}</span>` : ''}</h2>
               <button type="button" class="link-btn" id="resetFiltersBtn">Reset all</button>
+            </div>
+
+            <div class="filter-group">
+              <div class="filter-label">Location</div>
+              <select id="sidebarLocationSel" class="select-input" style="width:100%;" aria-label="Filter by location">
+                <option value="">All locations</option>
+                ${uniqueLocations.map((loc) => `<option value="${esc(loc)}" ${ui.location.toLowerCase() === loc.toLowerCase() ? 'selected' : ''}>${esc(loc)}</option>`).join('')}
+              </select>
             </div>
 
             <div class="filter-group">
@@ -716,6 +741,20 @@ function renderDiscoverView() {
                     <button type="button" class="filter-option-btn ${ui.workMode === m ? 'active' : ''}" data-work-mode="${esc(m)}">
                       <span>${esc(m === 'All' ? 'Any mode' : m)}</span>
                       <span class="filter-count">${countByWorkMode(m)}</span>
+                    </button>
+                  `
+                ).join('')}
+              </div>
+            </div>
+
+            <div class="filter-group">
+              <div class="filter-label">Job Type</div>
+              <div class="filter-options">
+                ${JOB_TYPES.map(
+                  (t) => `
+                    <button type="button" class="filter-option-btn ${ui.jobType === t ? 'active' : ''}" data-job-type="${esc(t)}">
+                      <span>${esc(t === 'All' ? 'Any type' : t)}</span>
+                      <span class="filter-count">${countByType(t)}</span>
                     </button>
                   `
                 ).join('')}
@@ -738,8 +777,17 @@ function renderDiscoverView() {
 
             <div class="filter-group">
               <div class="filter-label">
-                <span>Min. Max Salary</span>
+                <span>Salary Range</span>
                 <span class="filter-value-pill" id="salaryValueLabel">${ui.minSalary > 0 ? `$${ui.minSalary}k+` : 'Any'}</span>
+              </div>
+              <div class="salary-presets">
+                ${SALARY_BANDS.map(
+                  (b) => `
+                    <button type="button" class="salary-preset-btn ${ui.minSalary === b.value ? 'active' : ''}" data-salary-preset="${b.value}">
+                      ${esc(b.label)}
+                    </button>
+                  `
+                ).join('')}
               </div>
               <input type="range" class="range-input" id="salaryRange" min="0" max="180" step="10" value="${ui.minSalary}" aria-label="Minimum salary range" />
               <div class="range-scale"><span>Any</span><span>$90k</span><span>$180k</span></div>
@@ -748,6 +796,25 @@ function renderDiscoverView() {
         </div>
 
         <div id="allOpportunitiesAnchor">
+          ${
+            dashActiveChips.length > 0
+              ? `
+                <div class="active-chips-row">
+                  ${dashActiveChips
+                    .map(
+                      (chip) => `
+                        <button type="button" class="active-chip" data-clear-dash="${esc(chip.key)}" aria-label="Remove filter ${esc(chip.label)}">
+                          <span>${esc(chip.label)}</span>
+                          ${icon('x', 13)}
+                        </button>
+                      `
+                    )
+                    .join('')}
+                  <button type="button" class="link-btn" id="dashInlineResetBtn">Clear all</button>
+                </div>
+              `
+              : ''
+          }
           ${
             activeCompany
               ? `
@@ -1318,6 +1385,7 @@ function getAdvancedSearchResults() {
     if (ui.advWorkMode !== 'All' && job.workMode !== ui.advWorkMode) return false;
     if (ui.advExperience !== 'All' && job.experience !== ui.advExperience) return false;
     if (ui.advJobType !== 'All' && job.type !== ui.advJobType) return false;
+    if (ui.advMinSalary > 0 && job.salaryMax < ui.advMinSalary) return false;
 
     if (kw) {
       const kwHay = [
@@ -1377,7 +1445,6 @@ function renderSearchView() {
   const uniqueLocations = Array.from(
     new Set(['Remote', ...state.jobs.map((j) => j.location)])
   ).sort();
-  const jobTypes = ['All', 'Full-time', 'Contract', 'Internship'];
 
   const activeChips = [];
   if (ui.advKeyword.trim()) activeChips.push({ key: 'advKeyword', label: `Keyword: ${ui.advKeyword.trim()}` });
@@ -1387,6 +1454,7 @@ function renderSearchView() {
   if (ui.advWorkMode !== 'All') activeChips.push({ key: 'advWorkMode', label: ui.advWorkMode });
   if (ui.advExperience !== 'All') activeChips.push({ key: 'advExperience', label: ui.advExperience });
   if (ui.advJobType !== 'All') activeChips.push({ key: 'advJobType', label: ui.advJobType });
+  if (ui.advMinSalary > 0) activeChips.push({ key: 'advMinSalary', label: `Salary: $${ui.advMinSalary}k+` });
 
   const safeKbdIdx = ui.kbdIndex >= 0 && ui.kbdIndex < results.length ? ui.kbdIndex : -1;
 
@@ -1482,7 +1550,14 @@ function renderSearchView() {
         <div class="adv-filter-group">
           <label for="advTypeSel">Job Type</label>
           <select id="advTypeSel" class="select-input">
-            ${jobTypes.map((t) => `<option value="${esc(t)}" ${ui.advJobType === t ? 'selected' : ''}>${esc(t === 'All' ? 'Any type' : t)}</option>`).join('')}
+            ${JOB_TYPES.map((t) => `<option value="${esc(t)}" ${ui.advJobType === t ? 'selected' : ''}>${esc(t === 'All' ? 'Any type' : t)}</option>`).join('')}
+          </select>
+        </div>
+
+        <div class="adv-filter-group">
+          <label for="advSalarySel">Salary</label>
+          <select id="advSalarySel" class="select-input">
+            ${SALARY_BANDS.map((b) => `<option value="${b.value}" ${ui.advMinSalary === b.value ? 'selected' : ''}>${esc(b.value === 0 ? 'Any salary' : `${b.label} max`)}</option>`).join('')}
           </select>
         </div>
 
@@ -2042,6 +2117,7 @@ function resetFilters() {
   ui.category = 'All';
   ui.workMode = 'All';
   ui.experience = 'All';
+  ui.jobType = 'All';
   ui.minSalary = 0;
   ui.sort = 'relevant';
   ui.companyFilter = null;
@@ -2060,6 +2136,7 @@ function resetAdvancedSearch() {
   ui.advWorkMode = 'All';
   ui.advExperience = 'All';
   ui.advJobType = 'All';
+  ui.advMinSalary = 0;
   ui.advSort = 'relevant';
   ui.kbdIndex = -1;
   renderMain();
@@ -2132,6 +2209,11 @@ function attachViewListeners() {
       ui.kbdIndex = -1;
       renderMain();
     });
+    document.getElementById('advSalarySel')?.addEventListener('change', (e) => {
+      ui.advMinSalary = Number(e.target.value);
+      ui.kbdIndex = -1;
+      renderMain();
+    });
     document.getElementById('advSortSel')?.addEventListener('change', (e) => {
       ui.advSort = e.target.value;
       ui.kbdIndex = -1;
@@ -2191,7 +2273,12 @@ function attachViewListeners() {
 
   // Filters
   document.getElementById('resetFiltersBtn')?.addEventListener('click', resetFilters);
+  document.getElementById('dashInlineResetBtn')?.addEventListener('click', resetFilters);
   document.getElementById('emptyResetBtn')?.addEventListener('click', resetFilters);
+  document.getElementById('sidebarLocationSel')?.addEventListener('change', (e) => {
+    ui.location = e.target.value;
+    renderMain();
+  });
   document.getElementById('clearCompanyFilterBtn')?.addEventListener('click', () => {
     ui.companyFilter = null;
     renderMain();
@@ -2430,11 +2517,40 @@ document.addEventListener('click', (e) => {
     return;
   }
 
+  // Job type filter (Dashboard sidebar)
+  const typeEl = target.closest('[data-job-type]');
+  if (typeEl) {
+    ui.jobType = typeEl.dataset.jobType;
+    renderMain();
+    return;
+  }
+
+  // Salary preset pill (Dashboard sidebar)
+  const salPresetEl = target.closest('[data-salary-preset]');
+  if (salPresetEl) {
+    ui.minSalary = Number(salPresetEl.dataset.salaryPreset);
+    renderMain();
+    return;
+  }
+
+  // Remove active dashboard chip
+  const clearDashEl = target.closest('[data-clear-dash]');
+  if (clearDashEl) {
+    const k = clearDashEl.dataset.clearDash;
+    if (k === 'location') ui.location = '';
+    else if (k === 'minSalary') ui.minSalary = 0;
+    else ui[k] = 'All';
+    renderMain();
+    return;
+  }
+
   // Remove active chip on Job Search Page
   const clearAdvEl = target.closest('[data-clear-adv]');
   if (clearAdvEl) {
     const k = clearAdvEl.dataset.clearAdv;
-    if (k === 'advCategory' || k === 'advWorkMode' || k === 'advExperience' || k === 'advJobType') {
+    if (k === 'advMinSalary') {
+      ui.advMinSalary = 0;
+    } else if (k === 'advCategory' || k === 'advWorkMode' || k === 'advExperience' || k === 'advJobType') {
       ui[k] = 'All';
     } else {
       ui[k] = '';

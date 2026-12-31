@@ -773,5 +773,13 @@ export const DEFAULT_PROFILE = {
 export const CATEGORIES = ['All', 'IT', 'Banking', 'Marketing', 'Engineering', 'Healthcare', 'Design', 'Product', 'Data'];
 export const WORK_MODES = ['All', 'Remote', 'Hybrid', 'On-site'];
 export const EXPERIENCE_LEVELS = ['All', 'Entry', 'Mid-Level', 'Senior', 'Lead'];
+export const JOB_TYPES = ['All', 'Full-time', 'Contract', 'Internship'];
+export const SALARY_BANDS = [
+  { label: 'Any', value: 0 },
+  { label: '$50k+', value: 50 },
+  { label: '$80k+', value: 80 },
+  { label: '$120k+', value: 120 },
+  { label: '$150k+', value: 150 },
+];
 export const APPLICATION_STAGES = ['Applied', 'In Review', 'Interview', 'Offer'];
 export const RECRUITER_STAGES = ['New', 'In Review', 'Interview', 'Offer', 'Declined'];
