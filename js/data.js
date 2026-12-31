@@ -1172,6 +1172,35 @@ export const DEFAULT_PROFILE = {
       notes: 'Top percentile in Computer Science and Mathematics.',
     },
   ],
+  achievements: [
+    {
+      id: 'ach-1',
+      title: 'Smart India Hackathon — Grand Finalist',
+      category: 'Hackathon',
+      issuer: 'Ministry of Education Innovation Cell',
+      year: '2026',
+      description: 'Led a 6-member student team to build an accessible career-matching platform prototype shortlisted among top 15 national teams.',
+      link: '',
+    },
+    {
+      id: 'ach-2',
+      title: 'AWS Certified Cloud Practitioner',
+      category: 'Certification',
+      issuer: 'Amazon Web Services (AWS)',
+      year: '2026',
+      description: 'Validated foundational knowledge of cloud architecture, security, IAM governance, and scalable web deployment.',
+      link: 'https://aws.amazon.com/certification/',
+    },
+    {
+      id: 'ach-3',
+      title: 'Best UI/UX Design Award — TechFest',
+      category: 'Award',
+      issuer: 'KPRCAS Annual Symposium',
+      year: '2025',
+      description: 'Recognized for crafting the cleanest, most accessible mobile-first recruitment interface among 42 competing teams.',
+      link: '',
+    },
+  ],
 };
 
 export const CATEGORIES = ['All', 'IT', 'Banking', 'Marketing', 'Engineering', 'Healthcare', 'Design', 'Product', 'Data'];

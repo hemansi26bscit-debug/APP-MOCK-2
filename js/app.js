@@ -183,6 +183,9 @@ function loadState() {
         education: Array.isArray(saved.profile?.education)
           ? saved.profile.education
           : defaults.profile.education,
+        achievements: Array.isArray(saved.profile?.achievements)
+          ? saved.profile.achievements
+          : defaults.profile.achievements,
       },
     };
   } catch {
@@ -900,6 +903,7 @@ function getProfileCompleteness() {
     (p.skills || []).length >= 3,
     (p.workHistory || []).length >= 1,
     (p.education || []).length >= 1,
+    (p.achievements || []).length >= 1,
     Boolean(p.resumeName?.trim()),
     Boolean(p.photoUrl),
     Boolean(state.authUser?.verified),
@@ -3122,6 +3126,7 @@ function renderProfileView() {
   const completeness = getProfileCompleteness();
   const workHistory = p.workHistory || [];
   const education = p.education || [];
+  const achievements = p.achievements || [];
   const suggestedSkills = ['Python', 'AWS', 'Docker', 'Next.js', 'UX Research', 'Tailwind CSS', 'PostgreSQL', 'Agile']
     .filter((sk) => !(p.skills || []).some((cur) => cur.toLowerCase() === sk.toLowerCase()))
     .slice(0, 6);
@@ -3171,10 +3176,11 @@ function renderProfileView() {
             </h2>
             <p class="profile-headline">${esc(p.headline)}</p>
 
-            <div class="profile-mini-stats">
+            <div class="profile-mini-stats profile-mini-stats-4">
               <div><strong>${(p.skills || []).length}</strong><span>Skills</span></div>
               <div><strong>${workHistory.length}</strong><span>Roles</span></div>
               <div><strong>${education.length}</strong><span>Degrees</span></div>
+              <div><strong>${achievements.length}</strong><span>Awards</span></div>
             </div>
 
             <div class="profile-info-list">
@@ -3412,6 +3418,63 @@ function renderProfileView() {
               }
             </div>
           </section>
+
+          <!-- Achievements & Certifications Card -->
+          <section class="profile-section-card" id="achievementsSection">
+            <div class="profile-section-head">
+              <div class="profile-section-title">
+                <span class="profile-section-icon ach-icon-head">${icon('award', 18)}</span>
+                <div>
+                  <h3>Achievements &amp; Certifications</h3>
+                  <span>Highlight awards, hackathons, honors, and verified credentials</span>
+                </div>
+              </div>
+              <button type="button" class="btn btn-sm btn-secondary" id="addAchievementBtn">${icon('plus', 14)} Add Achievement</button>
+            </div>
+
+            <div class="ach-grid">
+              ${
+                achievements.length > 0
+                  ? achievements
+                      .map((ach) => {
+                        const badgeCls =
+                          ach.category === 'Certification'
+                            ? 'emerald'
+                            : ach.category === 'Hackathon'
+                              ? 'indigo'
+                              : ach.category === 'Honor'
+                                ? 'amber'
+                                : 'blue';
+                        return `
+                          <article class="ach-card">
+                            <div class="ach-card-top">
+                              <span class="ach-trophy ${badgeCls}">${icon(ach.category === 'Certification' ? 'shield' : 'award', 17)}</span>
+                              <div class="ach-badges">
+                                <span class="pill ${badgeCls}" style="font-size:11px;padding:3px 9px;">${esc(ach.category || 'Award')}</span>
+                                <button type="button" class="btn btn-sm btn-danger-ghost" data-delete-ach="${esc(ach.id)}" aria-label="Remove ${esc(ach.title)}" style="padding:4px 6px;">
+                                  ${icon('trash', 14)}
+                                </button>
+                              </div>
+                            </div>
+                            <h4 class="ach-title">${esc(ach.title)}</h4>
+                            <div class="ach-meta">
+                              <span>${esc(ach.issuer)}</span>
+                              ${ach.year ? `<span>&bull;</span><strong>${esc(ach.year)}</strong>` : ''}
+                            </div>
+                            ${ach.description ? `<p class="ach-desc">${esc(ach.description)}</p>` : ''}
+                            ${
+                              ach.link
+                                ? `<a href="${esc(ach.link)}" target="_blank" rel="noopener noreferrer" class="ach-link">${icon('external', 12)} View Credential</a>`
+                                : ''
+                            }
+                          </article>
+                        `;
+                      })
+                      .join('')
+                  : `<p style="color:#64748B;font-size:13.5px;grid-column:1 / -1;">No achievements added yet. Showcase hackathons, certifications, awards, or leadership milestones!</p>`
+              }
+            </div>
+          </section>
         </div>
       </div>
     </section>
@@ -3463,6 +3526,21 @@ function buildResumeDocumentHtml(p) {
     )
     .join('');
 
+  const achHtml = (p.achievements || [])
+    .map(
+      (a) => `
+        <div style="margin-bottom:10px;padding-left:12px;border-left:3px solid #D97706;">
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+            <strong style="font-size:13.5px;color:#0B1B3B;">${esc(a.title)}</strong>
+            <span style="font-size:12px;color:#64748B;font-weight:600;">${esc(a.year || '')}</span>
+          </div>
+          <div style="font-size:12.5px;color:#B45309;font-weight:600;">${esc(a.category || 'Award')} &bull; ${esc(a.issuer || '')}</div>
+          ${a.description ? `<p style="margin:2px 0 0;font-size:12.5px;color:#475569;">${esc(a.description)}</p>` : ''}
+        </div>
+      `
+    )
+    .join('');
+
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><title>${esc(p.name)} — Resume</title>
 <style>
@@ -3488,6 +3566,7 @@ function buildResumeDocumentHtml(p) {
   ${expHtml || '<p style="color:#64748B;font-size:13px;">No experience added</p>'}
   <h2>Education</h2>
   ${eduHtml || '<p style="color:#64748B;font-size:13px;">No education added</p>'}
+  ${achHtml ? `<h2>Achievements &amp; Certifications</h2>${achHtml}` : ''}
 </div></body></html>`;
 }
 
@@ -3803,6 +3882,78 @@ function openAddEducationModal() {
     closeModal();
     renderMain();
     showToast(`Added education: ${entry.degree}`);
+  });
+}
+
+function openAddAchievementModal() {
+  openModal(`
+    <form id="addAchForm">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalTitle">Add Achievement</h2>
+          <p>Showcase an award, hackathon, certification, or notable milestone.</p>
+        </div>
+        <button type="button" class="icon-btn" id="closeModalBtn" aria-label="Close modal">${icon('x', 18)}</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-field full">
+            <label for="achTitle">Achievement Title *</label>
+            <input type="text" id="achTitle" class="text-input" placeholder="e.g. Google UX Design Certificate or Hackathon Winner" required />
+          </div>
+          <div class="form-field">
+            <label for="achCategory">Category *</label>
+            <select id="achCategory" class="select-input" style="width:100%;">
+              <option value="Award">Award</option>
+              <option value="Certification">Certification</option>
+              <option value="Hackathon">Hackathon</option>
+              <option value="Honor">Honor / Recognition</option>
+              <option value="Publication">Publication</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="achYear">Year *</label>
+            <input type="text" id="achYear" class="text-input" placeholder="e.g. 2026" maxlength="10" required />
+          </div>
+          <div class="form-field full">
+            <label for="achIssuer">Issued By / Organization *</label>
+            <input type="text" id="achIssuer" class="text-input" placeholder="e.g. AWS, Coursera, Smart India Hackathon" required />
+          </div>
+          <div class="form-field full">
+            <label for="achDesc">Description / Impact</label>
+            <textarea id="achDesc" class="textarea-input" style="min-height:80px;" placeholder="Share what you accomplished, ranked, or delivered..."></textarea>
+          </div>
+          <div class="form-field full">
+            <label for="achLink">Credential / Proof URL (Optional)</label>
+            <input type="url" id="achLink" class="text-input" placeholder="https://..." />
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="cancelModalBtn">Cancel</button>
+        <button type="submit" class="btn btn-primary">${icon('award', 15)} Save Achievement</button>
+      </div>
+    </form>
+  `);
+
+  document.getElementById('closeModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('cancelModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('addAchForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const entry = {
+      id: `ach-${Date.now()}`,
+      title: document.getElementById('achTitle').value.trim(),
+      category: document.getElementById('achCategory').value,
+      year: document.getElementById('achYear').value.trim(),
+      issuer: document.getElementById('achIssuer').value.trim(),
+      description: document.getElementById('achDesc').value.trim(),
+      link: document.getElementById('achLink').value.trim(),
+    };
+    state.profile.achievements = [entry, ...(state.profile.achievements || [])];
+    persist();
+    closeModal();
+    renderMain();
+    showToast(`Added achievement: ${entry.title}`);
   });
 }
 
@@ -6108,6 +6259,7 @@ function attachViewListeners() {
   });
   document.getElementById('addExperienceBtn')?.addEventListener('click', openAddExperienceModal);
   document.getElementById('addEducationBtn')?.addEventListener('click', openAddEducationModal);
+  document.getElementById('addAchievementBtn')?.addEventListener('click', openAddAchievementModal);
 
   document.getElementById('profileResumeInput')?.addEventListener('change', (e) => {
     const file = e.target.files?.[0];
@@ -6425,6 +6577,16 @@ document.addEventListener('click', (e) => {
     persist();
     renderMain();
     showToast('Experience removed');
+    return;
+  }
+
+  // Delete achievement entry
+  const delAchEl = target.closest('[data-delete-ach]');
+  if (delAchEl) {
+    state.profile.achievements = (state.profile.achievements || []).filter((x) => x.id !== delAchEl.dataset.deleteAch);
+    persist();
+    renderMain();
+    showToast('Achievement removed');
     return;
   }
 

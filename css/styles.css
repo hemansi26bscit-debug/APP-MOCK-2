@@ -7541,3 +7541,120 @@ html, body {
     height: 160px;
   }
 }
+
+/* ==========================================================================
+   Job Seeker Achievements & Certifications Section
+   ========================================================================== */
+
+.profile-mini-stats.profile-mini-stats-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.ach-icon-head {
+  background: var(--amber-50) !important;
+  color: var(--amber-600) !important;
+}
+
+.ach-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
+
+.ach-card {
+  display: flex;
+  flex-direction: column;
+  padding: 18px;
+  border-radius: 15px;
+  background: linear-gradient(155deg, #FFFFFF 0%, #F8FAFF 100%);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-xs);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.ach-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+  border-color: rgba(37, 99, 235, 0.25);
+}
+
+.ach-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.ach-trophy {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ach-trophy.blue { background: var(--ice-50); color: var(--blue-600); }
+.ach-trophy.emerald { background: var(--emerald-50); color: var(--emerald-600); }
+.ach-trophy.indigo { background: var(--indigo-50); color: var(--indigo-600); }
+.ach-trophy.amber { background: var(--amber-50); color: var(--amber-600); }
+
+.ach-badges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ach-title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--navy-950);
+  line-height: 1.3;
+}
+
+.ach-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+  font-size: 12.5px;
+  color: var(--slate-500);
+}
+
+.ach-meta strong {
+  color: var(--blue-700);
+}
+
+.ach-desc {
+  margin-top: 9px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--slate-600);
+  flex: 1;
+}
+
+.ach-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--blue-600);
+}
+
+.ach-link:hover {
+  color: var(--blue-700);
+  text-decoration: underline;
+}
+
+@media (max-width: 480px) {
+  .profile-mini-stats.profile-mini-stats-4 {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+}
