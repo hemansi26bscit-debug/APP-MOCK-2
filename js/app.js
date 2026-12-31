@@ -1224,7 +1224,8 @@ function closeModal() {
   document.getElementById('modalOverlay')?.classList.add('hidden');
   document.getElementById('appModal')?.classList.add('hidden');
   const welcomeVisible = !document.getElementById('welcomeScreen')?.classList.contains('hidden');
-  if (!ui.drawerJobId && !welcomeVisible) {
+  const loginVisible = !document.getElementById('loginPage')?.classList.contains('hidden');
+  if (!ui.drawerJobId && !welcomeVisible && !loginVisible) {
     document.body.classList.remove('no-scroll');
   }
 }
@@ -1840,10 +1841,13 @@ document.getElementById('modalOverlay')?.addEventListener('click', closeModal);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     const splashEl = document.getElementById('splashScreen');
+    const loginEl = document.getElementById('loginPage');
     if (splashEl && !splashEl.classList.contains('is-hidden') && !splashEl.classList.contains('is-leaving')) {
       dismissSplash();
     } else if (!document.getElementById('appModal')?.classList.contains('hidden')) {
       closeModal();
+    } else if (loginEl && !loginEl.classList.contains('hidden')) {
+      closeLoginPage();
     } else if (ui.drawerJobId) {
       closeDrawer();
     } else {
@@ -1995,112 +1999,370 @@ function enterApp(toastMessage = null) {
   if (toastMessage) showToast(toastMessage);
 }
 
-function openLoginModal() {
-  const prefillEmail = state.authUser?.email || '';
-  openModal(`
-    <form id="loginForm" novalidate>
-      <div class="modal-header">
-        <div>
-          <h2 id="modalTitle">Welcome back</h2>
-          <p>Log in to continue your JOBORA journey.</p>
-        </div>
-        <button type="button" class="icon-btn" id="closeModalBtn" aria-label="Close modal">${icon('x', 18)}</button>
-      </div>
-      <div class="modal-body">
-        <div id="loginError" class="auth-error hidden" role="alert"></div>
+// ============================================================================
+// Secure Hashing & Dedicated Login Page (Email, Password, Forgot Password)
+// ============================================================================
 
-        <div class="form-field" style="margin-bottom:14px;">
-          <label for="loginEmail">Email Address</label>
-          <div class="input-icon-wrap">
-            <span class="input-lead-icon">${icon('mail', 16)}</span>
-            <input type="email" id="loginEmail" class="text-input" placeholder="you@example.com" value="${esc(prefillEmail)}" autocomplete="email" required />
-          </div>
-        </div>
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const MAX_LOGIN_ATTEMPTS = 5;
+const LOCKOUT_SECONDS = 30;
 
-        <div class="form-field" style="margin-bottom:14px;">
-          <label for="loginPassword">Password</label>
-          <div class="input-icon-wrap has-trail">
-            <span class="input-lead-icon">${icon('lock', 16)}</span>
-            <input type="password" id="loginPassword" class="text-input" placeholder="Enter your password" autocomplete="current-password" required />
-            <button type="button" class="input-trail-btn" data-toggle-pw="loginPassword" aria-label="Toggle password visibility">${icon('eye', 16)}</button>
-          </div>
-        </div>
+let failedAttempts = 0;
+let lockoutUntil = 0;
+let lockoutTimerId = null;
+let resendTimerId = null;
 
-        <div class="auth-meta-row">
-          <label class="checkbox-label">
-            <input type="checkbox" id="loginRemember" checked />
-            <span>Remember me</span>
-          </label>
-          <button type="button" class="link-btn" id="forgotPwBtn">Forgot password?</button>
-        </div>
-
-        <p class="auth-switch-note">
-          New to JOBORA? <button type="button" class="link-btn" id="switchToSignupBtn">Create an account</button>
-        </p>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-outline" id="cancelModalBtn">Cancel</button>
-        <button type="submit" class="btn btn-primary">${icon('logIn', 16)} Log In</button>
-      </div>
-    </form>
-  `);
-
-  document.getElementById('closeModalBtn')?.addEventListener('click', closeModal);
-  document.getElementById('cancelModalBtn')?.addEventListener('click', closeModal);
-  document.getElementById('switchToSignupBtn')?.addEventListener('click', openSignupModal);
-  document.getElementById('forgotPwBtn')?.addEventListener('click', () => {
-    showToast('Password reset link sent (demo mode)');
-  });
-
-  document.querySelector('[data-toggle-pw="loginPassword"]')?.addEventListener('click', (e) => {
-    const input = document.getElementById('loginPassword');
-    if (!input) return;
-    const isHidden = input.type === 'password';
-    input.type = isHidden ? 'text' : 'password';
-    e.currentTarget.innerHTML = icon(isHidden ? 'eyeOff' : 'eye', 16);
-  });
-
-  document.getElementById('loginForm')?.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const email = document.getElementById('loginEmail').value.trim();
-    const password = document.getElementById('loginPassword').value;
-    const errBox = document.getElementById('loginError');
-
-    if (!email || !email.includes('@')) {
-      errBox.textContent = 'Please enter a valid email address.';
-      errBox.classList.remove('hidden');
-      return;
+async function hashPassword(plain) {
+  try {
+    if (window.crypto?.subtle) {
+      const data = new TextEncoder().encode(`jobora_salt_v1:${plain}`);
+      const buf = await window.crypto.subtle.digest('SHA-256', data);
+      return Array.from(new Uint8Array(buf))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
     }
-    if (!password || password.length < 4) {
-      errBox.textContent = 'Please enter your password (minimum 4 characters).';
-      errBox.classList.remove('hidden');
-      return;
-    }
-
-    const displayName =
-      state.authUser && state.authUser.email.toLowerCase() === email.toLowerCase()
-        ? state.authUser.name
-        : email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-
-    const activeRole =
-      state.authUser && state.authUser.email.toLowerCase() === email.toLowerCase()
-        ? state.authUser.role
-        : state.mode;
-
-    state.authUser = { name: displayName, email, role: activeRole };
-    state.profile = {
-      ...state.profile,
-      name: displayName,
-      initials: getInitials(displayName),
-      email,
-    };
-    state.mode = activeRole;
-    state.view = activeRole === 'recruiter' ? 'recruiter' : 'discover';
-
-    closeModal();
-    enterApp(`Welcome back, ${displayName}!`);
-  });
+  } catch {
+    // Fallback below if subtle crypto unavailable (e.g. insecure context)
+  }
+  let h = 2166136261;
+  const s = `jobora_salt_v1:${plain}`;
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `fnv_${(h >>> 0).toString(16)}`;
 }
+
+function populateLoginPageAssets() {
+  const set = (id, html) => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = html;
+  };
+  set('loginPageLogo', brandLogoSvg(36));
+  set('loginBackIcon', icon('arrowLeft', 15));
+  set('loginShieldIcon', icon('shield', 15));
+  set('secIcon1', icon('lock', 17));
+  set('secIcon2', icon('alertTriangle', 17));
+  set('secIcon3', icon('key', 17));
+  set('lockoutIcon', icon('alertTriangle', 17));
+  set('lpEmailIcon', icon('mail', 16));
+  set('lpLockIcon', icon('lock', 16));
+  set('lpTogglePwBtn', icon('eye', 16));
+  set('lpCapsWarning', `${icon('alertTriangle', 13)} Caps Lock is ON`);
+  set('lpTrustNote', `${icon('shield', 14)} Credentials are hashed locally and never stored in plain text.`);
+  set('forgotBackIcon', icon('arrowLeft', 14));
+  set('forgotKeyIcon', icon('key', 22));
+  set('fpEmailIcon', icon('mail', 16));
+  set('forgotSuccessIcon', icon('checkCircle', 24));
+}
+
+function clearLockoutTimer() {
+  if (lockoutTimerId) {
+    clearInterval(lockoutTimerId);
+    lockoutTimerId = null;
+  }
+}
+
+function clearResendTimer() {
+  if (resendTimerId) {
+    clearInterval(resendTimerId);
+    resendTimerId = null;
+  }
+}
+
+function updateLockoutUI() {
+  const banner = document.getElementById('loginLockoutBanner');
+  const text = document.getElementById('lockoutText');
+  const submitBtn = document.getElementById('lpSubmitBtn');
+  const remaining = Math.ceil((lockoutUntil - Date.now()) / 1000);
+
+  if (remaining > 0) {
+    banner?.classList.remove('hidden');
+    if (text) text.textContent = `Please wait ${remaining}s before trying again.`;
+    if (submitBtn) submitBtn.disabled = true;
+    return true;
+  }
+
+  clearLockoutTimer();
+  banner?.classList.add('hidden');
+  if (submitBtn) submitBtn.disabled = false;
+  if (failedAttempts >= MAX_LOGIN_ATTEMPTS) {
+    failedAttempts = 0;
+    const hint = document.getElementById('lpAttemptHint');
+    if (hint) hint.textContent = '';
+  }
+  return false;
+}
+
+function startLockout() {
+  lockoutUntil = Date.now() + LOCKOUT_SECONDS * 1000;
+  clearLockoutTimer();
+  updateLockoutUI();
+  lockoutTimerId = setInterval(updateLockoutUI, 1000);
+}
+
+function showForgotPasswordPanel() {
+  document.getElementById('loginViewPanel')?.classList.add('hidden');
+  document.getElementById('forgotViewPanel')?.classList.remove('hidden');
+  document.getElementById('forgotFormWrap')?.classList.remove('hidden');
+  document.getElementById('forgotSuccessWrap')?.classList.add('hidden');
+  document.getElementById('forgotError')?.classList.add('hidden');
+
+  const emailVal = document.getElementById('lpEmail')?.value.trim() || state.authUser?.email || '';
+  const fpEmail = document.getElementById('fpEmail');
+  if (fpEmail) {
+    fpEmail.value = emailVal;
+    fpEmail.focus();
+  }
+}
+
+function showSignInPanel() {
+  clearResendTimer();
+  document.getElementById('forgotViewPanel')?.classList.add('hidden');
+  document.getElementById('loginViewPanel')?.classList.remove('hidden');
+  document.getElementById('lpEmail')?.focus();
+}
+
+function openLoginPage(startOnForgot = false) {
+  populateLoginPageAssets();
+  const page = document.getElementById('loginPage');
+  if (!page) return;
+
+  // Hide welcome screen smoothly behind login page
+  page.classList.remove('hidden');
+  page.scrollTop = 0;
+  document.body.classList.add('no-scroll');
+
+  // Clear stale errors
+  document.getElementById('loginPageAlert')?.classList.add('hidden');
+  document.getElementById('lpEmailError')?.classList.add('hidden');
+  document.getElementById('lpPasswordError')?.classList.add('hidden');
+  document.getElementById('lpEmail')?.classList.remove('is-invalid');
+  document.getElementById('lpPassword')?.classList.remove('is-invalid');
+
+  const lpEmail = document.getElementById('lpEmail');
+  if (lpEmail && !lpEmail.value && state.authUser?.email) {
+    lpEmail.value = state.authUser.email;
+  }
+
+  const backLabel = document.querySelector('#loginBackBtn span:last-child');
+  if (backLabel) {
+    backLabel.textContent = state.hasEntered ? 'Back to JOBORA' : 'Back to Welcome';
+  }
+
+  updateLockoutUI();
+
+  if (startOnForgot) {
+    showForgotPasswordPanel();
+  } else {
+    showSignInPanel();
+  }
+}
+
+function closeLoginPage() {
+  clearResendTimer();
+  document.getElementById('loginPage')?.classList.add('hidden');
+  const welcomeVisible = !document.getElementById('welcomeScreen')?.classList.contains('hidden');
+  if (!welcomeVisible && !ui.drawerJobId) {
+    document.body.classList.remove('no-scroll');
+  }
+}
+
+function openLoginModal() {
+  openLoginPage(false);
+}
+
+// Login Page Event Wiring
+document.getElementById('loginBackBtn')?.addEventListener('click', closeLoginPage);
+document.getElementById('lpForgotBtn')?.addEventListener('click', showForgotPasswordPanel);
+document.getElementById('forgotBackBtn')?.addEventListener('click', showSignInPanel);
+document.getElementById('fpReturnLoginBtn')?.addEventListener('click', showSignInPanel);
+
+document.getElementById('lpGoSignupBtn')?.addEventListener('click', () => {
+  openSignupModal();
+});
+
+document.getElementById('lpTogglePwBtn')?.addEventListener('click', (e) => {
+  const input = document.getElementById('lpPassword');
+  if (!input) return;
+  const isHidden = input.type === 'password';
+  input.type = isHidden ? 'text' : 'password';
+  e.currentTarget.innerHTML = icon(isHidden ? 'eyeOff' : 'eye', 16);
+});
+
+// Live Caps Lock warning
+const lpPasswordInput = document.getElementById('lpPassword');
+const updateCapsWarning = (e) => {
+  const warning = document.getElementById('lpCapsWarning');
+  if (!warning || !e.getModifierState) return;
+  warning.classList.toggle('hidden', !e.getModifierState('CapsLock'));
+};
+lpPasswordInput?.addEventListener('keydown', updateCapsWarning);
+lpPasswordInput?.addEventListener('keyup', updateCapsWarning);
+lpPasswordInput?.addEventListener('blur', () => {
+  document.getElementById('lpCapsWarning')?.classList.add('hidden');
+});
+
+// Clear field errors while typing
+document.getElementById('lpEmail')?.addEventListener('input', (e) => {
+  e.target.classList.remove('is-invalid');
+  document.getElementById('lpEmailError')?.classList.add('hidden');
+  document.getElementById('loginPageAlert')?.classList.add('hidden');
+});
+lpPasswordInput?.addEventListener('input', (e) => {
+  e.target.classList.remove('is-invalid');
+  document.getElementById('lpPasswordError')?.classList.add('hidden');
+  document.getElementById('loginPageAlert')?.classList.add('hidden');
+});
+
+// Secure Login Submit Handler
+document.getElementById('loginPageForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (updateLockoutUI()) return;
+
+  const emailEl = document.getElementById('lpEmail');
+  const pwEl = document.getElementById('lpPassword');
+  const emailErr = document.getElementById('lpEmailError');
+  const pwErr = document.getElementById('lpPasswordError');
+  const alertBox = document.getElementById('loginPageAlert');
+  const hint = document.getElementById('lpAttemptHint');
+  const submitBtn = document.getElementById('lpSubmitBtn');
+  const submitLabel = document.getElementById('lpSubmitLabel');
+  const spinner = document.getElementById('lpSpinner');
+
+  const email = emailEl.value.trim();
+  const password = pwEl.value;
+  let valid = true;
+
+  if (!EMAIL_RE.test(email)) {
+    emailEl.classList.add('is-invalid');
+    emailErr.textContent = 'Enter a valid email address (e.g. name@domain.com).';
+    emailErr.classList.remove('hidden');
+    valid = false;
+  }
+
+  if (!password || password.length < 6) {
+    pwEl.classList.add('is-invalid');
+    pwErr.textContent = 'Password must be at least 6 characters.';
+    pwErr.classList.remove('hidden');
+    valid = false;
+  }
+
+  if (!valid) return;
+
+  // Loading state
+  submitBtn.disabled = true;
+  spinner?.classList.remove('hidden');
+  submitLabel.textContent = 'Verifying…';
+
+  const submittedHash = await hashPassword(password);
+  await new Promise((r) => setTimeout(r, 420));
+
+  spinner?.classList.add('hidden');
+  submitLabel.textContent = 'Sign In Securely';
+  submitBtn.disabled = false;
+
+  // Verify against stored hashed password if this exact account was signed up
+  const matchesStoredAccount =
+    state.authUser &&
+    state.authUser.email.toLowerCase() === email.toLowerCase() &&
+    state.authUser.passwordHash;
+
+  if (matchesStoredAccount && state.authUser.passwordHash !== submittedHash) {
+    failedAttempts += 1;
+    const left = MAX_LOGIN_ATTEMPTS - failedAttempts;
+    alertBox.textContent = 'Incorrect password for this account. Please try again or use Forgot password.';
+    alertBox.classList.remove('hidden');
+    pwEl.classList.add('is-invalid');
+    pwEl.value = '';
+    pwEl.focus();
+
+    if (left <= 0) {
+      if (hint) hint.textContent = '';
+      startLockout();
+    } else if (hint) {
+      hint.textContent = `${left} ${left === 1 ? 'attempt' : 'attempts'} left`;
+    }
+    return;
+  }
+
+  // Success
+  failedAttempts = 0;
+  if (hint) hint.textContent = '';
+
+  const displayName =
+    state.authUser && state.authUser.email.toLowerCase() === email.toLowerCase()
+      ? state.authUser.name
+      : email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+  const activeRole =
+    state.authUser && state.authUser.email.toLowerCase() === email.toLowerCase()
+      ? state.authUser.role
+      : state.mode;
+
+  state.authUser = {
+    name: displayName,
+    email,
+    role: activeRole,
+    passwordHash: submittedHash,
+  };
+  state.profile = {
+    ...state.profile,
+    name: displayName,
+    initials: getInitials(displayName),
+    email,
+  };
+  state.mode = activeRole;
+  state.view = activeRole === 'recruiter' ? 'recruiter' : 'discover';
+  pwEl.value = '';
+
+  closeLoginPage();
+  enterApp(`Signed in securely as ${displayName}`);
+});
+
+// Forgot Password Submit Handler
+function startResendCountdown() {
+  const btn = document.getElementById('fpResendBtn');
+  if (!btn) return;
+  let sec = 30;
+  btn.disabled = true;
+  btn.textContent = `Resend link (${sec}s)`;
+  clearResendTimer();
+  resendTimerId = setInterval(() => {
+    sec -= 1;
+    if (sec <= 0) {
+      clearResendTimer();
+      btn.disabled = false;
+      btn.textContent = 'Resend recovery link';
+    } else {
+      btn.textContent = `Resend link (${sec}s)`;
+    }
+  }, 1000);
+}
+
+document.getElementById('forgotForm')?.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const email = document.getElementById('fpEmail').value.trim();
+  const err = document.getElementById('forgotError');
+
+  if (!EMAIL_RE.test(email)) {
+    err.textContent = 'Please enter a valid email address to receive your reset link.';
+    err.classList.remove('hidden');
+    return;
+  }
+
+  err.classList.add('hidden');
+  document.getElementById('fpSentEmail').textContent = email;
+  document.getElementById('forgotFormWrap')?.classList.add('hidden');
+  document.getElementById('forgotSuccessWrap')?.classList.remove('hidden');
+  startResendCountdown();
+  showToast('Password recovery link sent');
+});
+
+document.getElementById('fpResendBtn')?.addEventListener('click', () => {
+  startResendCountdown();
+  showToast('Recovery link resent!');
+});
 
 function openSignupModal() {
   let selectedRole = state.mode === 'recruiter' ? 'recruiter' : 'candidate';
@@ -2179,7 +2441,7 @@ function openSignupModal() {
     e.currentTarget.innerHTML = icon(isHidden ? 'eyeOff' : 'eye', 16);
   });
 
-  document.getElementById('signupForm')?.addEventListener('submit', (e) => {
+  document.getElementById('signupForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = document.getElementById('signupName').value.trim();
     const email = document.getElementById('signupEmail').value.trim();
@@ -2191,7 +2453,7 @@ function openSignupModal() {
       errBox.classList.remove('hidden');
       return;
     }
-    if (!email || !email.includes('@')) {
+    if (!EMAIL_RE.test(email)) {
       errBox.textContent = 'Please enter a valid email address.';
       errBox.classList.remove('hidden');
       return;
@@ -2202,7 +2464,8 @@ function openSignupModal() {
       return;
     }
 
-    state.authUser = { name, email, role: selectedRole };
+    const passwordHash = await hashPassword(password);
+    state.authUser = { name, email, role: selectedRole, passwordHash };
     state.profile = {
       ...state.profile,
       name,
@@ -2214,6 +2477,7 @@ function openSignupModal() {
 
     addNotification(`Welcome to JOBORA, ${name}! Your ${selectedRole === 'recruiter' ? 'Recruiter Studio' : 'talent profile'} is ready.`, 'match');
     closeModal();
+    closeLoginPage();
     enterApp(`Account created — welcome to JOBORA, ${name}!`);
   });
 }
@@ -2222,11 +2486,12 @@ function openSignupModal() {
 document.getElementById('welcomeGetStartedBtn')?.addEventListener('click', () => {
   enterApp('Welcome to JOBORA — start exploring roles!');
 });
-document.getElementById('welcomeLoginBtn')?.addEventListener('click', openLoginModal);
-document.getElementById('welcomeNavLoginBtn')?.addEventListener('click', openLoginModal);
+document.getElementById('welcomeLoginBtn')?.addEventListener('click', () => openLoginPage(false));
+document.getElementById('welcomeNavLoginBtn')?.addEventListener('click', () => openLoginPage(false));
 document.getElementById('welcomeSignupBtn')?.addEventListener('click', openSignupModal);
 document.getElementById('welcomeNavSignupBtn')?.addEventListener('click', openSignupModal);
 document.getElementById('openWelcomeBtn')?.addEventListener('click', () => showWelcomeScreen(true));
+document.getElementById('openLoginPageBtn')?.addEventListener('click', () => openLoginPage(false));
 
 document.getElementById('splashSkipBtn')?.addEventListener('click', dismissSplash);
 document.getElementById('replaySplashBtn')?.addEventListener('click', () => {

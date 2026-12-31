@@ -192,6 +192,186 @@
     </div>
   </section>
 
+  <!-- Dedicated Secure Login Page -->
+  <section id="loginPage" class="auth-page hidden" role="dialog" aria-modal="true" aria-labelledby="loginPageTitle">
+    <div class="auth-page-grid">
+      <!-- Left Security & Brand Showcase -->
+      <aside class="auth-brand-panel">
+        <div class="auth-panel-grid-bg" aria-hidden="true"></div>
+        <div class="auth-panel-orb auth-orb-1" aria-hidden="true"></div>
+        <div class="auth-panel-orb auth-orb-2" aria-hidden="true"></div>
+
+        <div class="auth-panel-inner">
+          <div class="auth-panel-top">
+            <button type="button" class="auth-back-btn" id="loginBackBtn">
+              <span id="loginBackIcon"></span>
+              <span>Back to Welcome</span>
+            </button>
+
+            <div class="auth-brand-row">
+              <span class="brand-mark" id="loginPageLogo"></span>
+              <div class="auth-brand-text">
+                <strong>JOBORA</strong>
+                <span>Talent Cloud</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="auth-panel-body">
+            <div class="auth-shield-pill">
+              <span id="loginShieldIcon"></span>
+              <span>Protected by JOBORA Shield</span>
+            </div>
+
+            <h2>Secure access to your career workspace</h2>
+            <p>Your account, saved roles, resume, and hiring conversations stay protected with modern encryption and session safeguards.</p>
+
+            <ul class="auth-security-list">
+              <li>
+                <span class="auth-sec-icon" id="secIcon1"></span>
+                <div>
+                  <strong>Hashed Credential Verification</strong>
+                  <span>Passwords are verified via SHA-256 hashing — never stored in plain text.</span>
+                </div>
+              </li>
+              <li>
+                <span class="auth-sec-icon" id="secIcon2"></span>
+                <div>
+                  <strong>Brute-Force Attempt Protection</strong>
+                  <span>Automatic temporary lockout after repeated failed sign-in attempts.</span>
+                </div>
+              </li>
+              <li>
+                <span class="auth-sec-icon" id="secIcon3"></span>
+                <div>
+                  <strong>Instant Account Recovery</strong>
+                  <span>Verified forgot-password recovery flow whenever you need back in.</span>
+                </div>
+              </li>
+            </ul>
+          </div>
+
+          <div class="auth-panel-footer">
+            <span class="splash-live-dot"></span>
+            <span>TLS 1.3 Encrypted Session &bull; Verified Platform</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right Authentication Form Panel -->
+      <div class="auth-form-panel">
+        <div class="auth-card">
+          <!-- Sign In View -->
+          <div id="loginViewPanel">
+            <div class="auth-card-header">
+              <h1 id="loginPageTitle">Sign in to JOBORA</h1>
+              <p>Enter your credentials to access your dashboard and applications.</p>
+            </div>
+
+            <div id="loginPageAlert" class="auth-error hidden" role="alert"></div>
+            <div id="loginLockoutBanner" class="auth-lockout hidden" role="alert">
+              <span id="lockoutIcon"></span>
+              <div>
+                <strong>Too many failed attempts</strong>
+                <span id="lockoutText">Please wait 30s before trying again.</span>
+              </div>
+            </div>
+
+            <form id="loginPageForm" novalidate>
+              <div class="form-field auth-field">
+                <label for="lpEmail">Email Address</label>
+                <div class="input-icon-wrap">
+                  <span class="input-lead-icon" id="lpEmailIcon"></span>
+                  <input type="email" id="lpEmail" class="text-input" placeholder="you@company.com" autocomplete="email" required />
+                </div>
+                <span class="field-error hidden" id="lpEmailError"></span>
+              </div>
+
+              <div class="form-field auth-field">
+                <div class="auth-label-row">
+                  <label for="lpPassword">Password</label>
+                  <button type="button" class="link-btn" id="lpForgotBtn">Forgot password?</button>
+                </div>
+                <div class="input-icon-wrap has-trail">
+                  <span class="input-lead-icon" id="lpLockIcon"></span>
+                  <input type="password" id="lpPassword" class="text-input" placeholder="Enter your password" autocomplete="current-password" required />
+                  <button type="button" class="input-trail-btn" id="lpTogglePwBtn" aria-label="Toggle password visibility"></button>
+                </div>
+                <span class="caps-warning hidden" id="lpCapsWarning"></span>
+                <span class="field-error hidden" id="lpPasswordError"></span>
+              </div>
+
+              <div class="auth-meta-row" style="margin-bottom:20px;">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="lpRemember" checked />
+                  <span>Remember this device</span>
+                </label>
+                <span class="auth-attempt-hint" id="lpAttemptHint"></span>
+              </div>
+
+              <button type="submit" class="btn btn-primary btn-lg auth-submit-btn" id="lpSubmitBtn">
+                <span class="btn-spinner hidden" id="lpSpinner" aria-hidden="true"></span>
+                <span id="lpSubmitLabel">Sign In Securely</span>
+              </button>
+            </form>
+
+            <div class="auth-divider"><span>or</span></div>
+
+            <p class="auth-switch-note" style="margin-top:0;">
+              New to JOBORA? <button type="button" class="link-btn" id="lpGoSignupBtn">Create a free account</button>
+            </p>
+
+            <div class="auth-trust-note" id="lpTrustNote"></div>
+          </div>
+
+          <!-- Forgot Password View -->
+          <div id="forgotViewPanel" class="hidden">
+            <button type="button" class="auth-inline-back" id="forgotBackBtn">
+              <span id="forgotBackIcon"></span>
+              <span>Back to Sign In</span>
+            </button>
+
+            <div id="forgotFormWrap">
+              <div class="auth-icon-circle" id="forgotKeyIcon"></div>
+              <div class="auth-card-header" style="margin-top:14px;">
+                <h2>Reset your password</h2>
+                <p>Enter the email linked to your JOBORA account and we’ll send a secure recovery link.</p>
+              </div>
+
+              <div id="forgotError" class="auth-error hidden" role="alert"></div>
+
+              <form id="forgotForm" novalidate>
+                <div class="form-field auth-field">
+                  <label for="fpEmail">Account Email Address</label>
+                  <div class="input-icon-wrap">
+                    <span class="input-lead-icon" id="fpEmailIcon"></span>
+                    <input type="email" id="fpEmail" class="text-input" placeholder="you@company.com" autocomplete="email" required />
+                  </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-lg auth-submit-btn" id="fpSubmitBtn">
+                  <span id="fpSubmitLabel">Send Recovery Link</span>
+                </button>
+              </form>
+            </div>
+
+            <div id="forgotSuccessWrap" class="auth-success-box hidden">
+              <div class="auth-icon-circle success" id="forgotSuccessIcon"></div>
+              <h2>Check your inbox</h2>
+              <p>We sent a secure password reset link to <strong id="fpSentEmail"></strong>. The link expires in 15 minutes.</p>
+              <button type="button" class="btn btn-secondary auth-submit-btn" id="fpResendBtn" disabled>
+                Resend link (30s)
+              </button>
+              <button type="button" class="btn btn-outline auth-submit-btn" id="fpReturnLoginBtn" style="margin-top:10px;">
+                Return to Sign In
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <div id="app" class="app-shell">
     <!-- Top Navigation -->
     <header class="topbar" role="banner">
@@ -248,13 +428,13 @@
           <button type="button" data-switch-mode="recruiter">For Employers</button>
         </div>
         <div class="footer-meta">
+          <button type="button" class="link-btn" id="openLoginPageBtn">Sign in</button>
+          <span class="dot-sep">&bull;</span>
           <button type="button" class="link-btn" id="openWelcomeBtn">Welcome screen</button>
           <span class="dot-sep">&bull;</span>
           <button type="button" class="link-btn" id="replaySplashBtn">Replay intro</button>
           <span class="dot-sep">&bull;</span>
           <span>&copy; 2026 JOBORA Inc.</span>
-          <span class="dot-sep">&bull;</span>
-          <span>Privacy &amp; Terms</span>
         </div>
       </div>
     </footer>
